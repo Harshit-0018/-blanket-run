@@ -5,3 +5,5 @@ dist/
 *.pem
 *Handoff*
 .drive/
+.stage/
+samconfig.toml

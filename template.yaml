@@ -1,0 +1,65 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  Desk:
+    Type: String
+    NoEcho: true
+    MinLength: 24
+  Mira:
+    Type: String
+    NoEcho: true
+    MinLength: 24
+  Dev:
+    Type: String
+    NoEcho: true
+    MinLength: 24
+Resources:
+  Bundles:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+  Gateway:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
+  Drive:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .stage/
+      Runtime: nodejs22.x
+      Handler: api.handler
+      Timeout: 8
+      MemorySize: 256
+      Environment:
+        Variables:
+          TABLE: !Ref Bundles
+          ADMIN_CODE: !Ref Desk
+          MIRA_CODE: !Ref Mira
+          DEV_CODE: !Ref Dev
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: ['dynamodb:Scan','dynamodb:PutItem','dynamodb:UpdateItem']
+              Resource: !GetAtt Bundles.Arn
+      Events:
+        Home:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Gateway
+            Path: /
+            Method: GET
+        Routes:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Gateway
+            Path: /{proxy+}
+            Method: ANY
+Outputs:
+  Board:
+    Value: !Sub 'https://${Gateway}.execute-api.${AWS::Region}.${AWS::URLSuffix}/'
