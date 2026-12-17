@@ -190,7 +190,9 @@ function App() {
         <House />
         Shelter requests
       </h2>
-      <p>{remaining} blankets still needed</p>
+      <p>
+        {remaining} {remaining === 1 ? "blanket" : "blankets"} still needed
+      </p>
       {homes.map((h, i) => {
         const group = items.filter((b) => b.shelter === i),
           received = sum(group.filter((b) => b.state === "Delivered"));
@@ -370,9 +372,13 @@ function App() {
                 <h1>{admin ? "Drive overview" : "Pickup board"}</h1>
                 <p>
                   {admin
-                    ? remaining + " blankets still needed across the drive."
+                    ? remaining +
+                      (remaining === 1 ? " blanket" : " blankets") +
+                      " still needed across the drive."
                     : items.filter((b) => b.state === "Ready").length +
-                      " pickups available · " +
+                      (items.filter((b) => b.state === "Ready").length === 1
+                        ? " pickup available · "
+                        : " pickups available · ") +
                       items.filter(
                         (b) => b.volunteer === actor && b.state !== "Delivered",
                       ).length +
