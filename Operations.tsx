@@ -38,6 +38,20 @@ type Props = {
 };
 const stages = ["Routine", "High", "Critical"];
 const pct = (n: number, d: number) => (d ? Math.round((n * 100) / d) : 0);
+export function BoardRoutes({items, needs}: {items: Bundle[]; needs: number[]}) {
+  const [focus, setFocus] = useState(-1);
+  const legs = items.map(b => ({
+    p: locate(b.pickup), i: b.shelter, qty: b.qty, state: b.state,
+  })).filter(l => l.p >= 0);
+  return (
+    <section className="panel overviewMap">
+      <h2><Route /> Campus routes</h2>
+      {legs.length < items.length && <p>Only named campus points appear on the map.</p>}
+      <Campus legs={legs} needs={needs} focus={focus}
+        onPick={i => setFocus(focus === i ? -1 : i)} />
+    </section>
+  );
+}
 function Campus({
   legs,
   focus,
@@ -57,14 +71,14 @@ function Campus({
         role="group"
         aria-label="Fictional campus. Select a collection point or shelter to highlight its routes."
       >
-        <rect width="680" height="410" fill="#e7eddd" />
+        <rect width="680" height="410" fill="#eef3ea" />
         <path
           d="M0 0H181L120 100L0 164ZM680 410H410L540 300L680 249ZM0 307L138 410H0Z"
           fill="#c7dfc4"
         />
         <path
           d="M352 -20C478 138 257 195 378 296S330 400 327 430"
-          stroke="#aed8dc"
+          stroke="#a7d5da"
           strokeWidth="43"
           fill="none"
         />
@@ -79,7 +93,7 @@ function Campus({
               width={16 + (i % 3) * 9}
               height={14 + (i % 5) * 3}
               rx="3"
-              fill="#d3d9ca"
+              fill="#d5e1d9"
               transform={"rotate(-12 " + x + " " + y + ")"}
             />
           );
@@ -125,7 +139,8 @@ function Campus({
               <path d={d} stroke="#fff" strokeWidth="7" fill="none" />
               <path
                 d={d}
-                stroke={state === "Delivered" ? "#14785d" : "#c26423"}
+                className={state === "In transit" ? "movingRoute" : undefined}
+                stroke={state === "Delivered" ? "#14785d" : state === "In transit" ? "#245bbb" : "#ab511d"}
                 strokeWidth="4"
                 strokeDasharray={state === "Delivered" ? "" : "9 5"}
                 fill="none"
@@ -198,7 +213,7 @@ function Campus({
       <div className="mapKey">
         <b>1–4 · Collection</b>
         <b>A–C · Shelter</b>
-        <small>Dashed · Pending / Solid · Delivered</small>
+        <small>Dashed · Pending / Blue · In transit / Solid · Delivered</small>
       </div>
       <div className="pins">
         {homes.map((h, i) => (

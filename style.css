@@ -218,7 +218,7 @@ h3 {
   max-width: 315px;
   font-size: 18px;
 }
-.welcome form {
+.welcome .rolePicker {
   align-self: center;
   padding: 10%;
   gap: 18px;
@@ -226,7 +226,7 @@ h3 {
 .welcome h2 {
   font: 36px Georgia;
 }
-.welcome form p {
+.welcome .rolePicker p {
   margin-top: -10px;
 }
 .quick {
@@ -516,7 +516,7 @@ footer {
   .intro .hills {
     height: 150px;
   }
-  .welcome form {
+  .welcome .rolePicker {
     padding: 28px;
   }
   .hero {
@@ -608,7 +608,7 @@ footer {
   .intro p {
     font-size: 15px;
   }
-  .welcome form {
+  .welcome .rolePicker {
     padding: 22px;
   }
   .card h3 {
@@ -616,7 +616,7 @@ footer {
     grid-template-columns: auto 1fr;
     gap: 5px 10px;
   }
-  .card h3 svg:nth-child(2) {
+  .card h3 svg:nth-of-type(2) {
     transform: rotate(90deg);
   }
 }

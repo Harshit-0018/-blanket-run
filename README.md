@@ -4,7 +4,9 @@
 
 [Open the AWS demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Verified AWS walkthrough](#verified-aws-walkthrough) · [Field guide](docs/field-guide.md) · [Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
 
-The hosted board requires a private drive code. To try all three roles without an account, [run the local demo](#run-locally).
+**Judges:** Choose **Coordinator**, **Mira** or **Dev** with one click. Start as Coordinator, list a bundle, then open another tab as Mira to claim it. Select **Switch role** to change roles. The seven-digit handover code is only for delivery.
+
+This version is a public simulation. Anyone can choose any role and edit shared demo records. Use fictional data only. If the hosted link asks for a drive code, it still runs the previous release. [Run this version locally](#run-locally) or [update the stack](docs/deploy.md).
 
 Two volunteers see the same stack of blankets at the library. Both tap **Claim pickup** before either screen refreshes. Who should leave for the library? Blanket Run lets the database decide in a single write, then keeps the collection desk informed until the blankets reach a shelter.
 
@@ -14,7 +16,7 @@ Two volunteers see the same stack of blankets at the library. Both tap **Claim p
 
 ## When plans change
 
-**Before pickup**, the assigned volunteer can select **Release reservation**. Another volunteer can claim the bundle immediately. A unique reservation ID prevents a delayed release from undoing a later claim by the same person.
+**Before pickup**, the assigned volunteer can select **Release reservation**. Another volunteer can claim the bundle immediately. A unique reservation ID prevents a delayed release or pickup confirmation from changing a later claim by the same person.
 
 **After pickup**, try this on a fresh local drive. The hosted walkthrough below predates these changes.
 
@@ -87,15 +89,15 @@ npm start
 
 Open [localhost:4173](http://127.0.0.1:4173) in three separate tabs. Choose a local demo role in each.
 
-| Tab | Local code | What to try |
-| --- | --- | --- |
-| Coordinator | `desk` | Create a bundle of 12 blankets at Library steps. Run the isolated race if you want to see both write results. |
-| Mira | `mira` | Claim the newly listed bundle, then confirm pickup. |
-| Dev | `dev` | Try to claim the same bundle before the five-second refresh, or see Mira listed as its owner afterward. |
+| Tab | What to try |
+| --- | --- |
+| Coordinator | Create a bundle of 12 blankets at Library steps. Run the isolated race if you want to see both write results. |
+| Mira | Claim the newly listed bundle, then confirm pickup. |
+| Dev | Try to claim the same bundle before the five-second refresh, or see Mira listed as its owner afterward. |
 
 Return to the desk, refresh and open **Reveal handover code**. In this simulation the desk privately passes the code to the shelter. Use those seven digits in Mira’s tab. Verify the delivery in **Activity** and the delivered quantity in **Shelters**.
 
-Local records persist in `.drive`. Stop the server and rename that directory for a fresh walkthrough. The local role shortcuts are available on localhost only.
+Local records persist in `.drive`. Stop the server and rename that directory for a fresh walkthrough. The selected role persists across refreshes in the current tab.
 
 ## Architecture
 
@@ -105,7 +107,7 @@ Local records persist in `.drive`. Stop the server and rename that directory for
 
 [React board](main.tsx) · [Request handler](api.mjs) · [SAM template](template.yaml) · [Console packaging](console-build.mjs) · [Deployment guide](docs/deploy.md)
 
-The browser polls every five seconds, so two screens can legitimately show the same bundle as available. The API checks the drive code and derives the actor on the server. DynamoDB checks the claim condition **inside the update**, even if both screens are stale.
+The browser polls every five seconds, so two screens can legitimately show the same bundle as available. The API maps the public demo role to one of three personas and checks action permissions on the server. DynamoDB checks the claim condition **inside the update**, even if both screens are stale.
 
 ```mermaid
 sequenceDiagram
@@ -145,15 +147,15 @@ A second desk can change demand while the first is reviewing it. The API checks 
 
 ## Test evidence
 
-[Live AWS results](#verified-aws-walkthrough) · **24 automated checks passed locally**, plus a desktop and mobile browser walkthrough.
+[Live AWS results](#verified-aws-walkthrough) · **25 automated checks passed locally**. The updated browser walkthrough awaits verification.
 
 | Local check | Result | Reproduce |
 | --- | --- | --- |
-| [Backend](test.mjs) | 12 passed, including reservation release, hold expiry, rejected handovers, duplicate retries and competing listings | `npm test` |
+| [Backend](test.mjs) | 13 passed, including passwordless role selection, reservation release, hold expiry, rejected handovers, duplicate retries and competing listings | `npm test` |
 | [Routing](routing.test.mjs) | 7 passed, covering capacity contention, competing delivery, acknowledgment, code rotation and legacy records | `npm test` |
 | [Planning and impact](relief.test.mjs) | 3 passed, including 72 stock, demand and capacity combinations, ranking and capped coverage | `npm test` |
 | [Packaged Lambda](console-test.mjs) | 2 passed, covering asset integrity and the delivery workflow | `npm run console` |
-| [Browser walkthrough](browser_test.py) | Desktop and mobile flow passed, including claim conflict, handoff, planner, map, impact and isolated drill | `python browser_test.py` |
+| [Browser walkthrough](browser_test.py) | Desktop and mobile script covering claim conflict, handoff, planner, map, impact and isolated drill | `python browser_test.py` |
 
 The concurrency tests submitted **2, 10 and 100** attempts against a fresh bundle in each run. They observed **1 winner** and **1, 9 and 99 conflicts**, respectively. These tests check correctness against Dynalite. They do not measure AWS throughput.
 

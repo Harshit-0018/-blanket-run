@@ -7,19 +7,35 @@ with sync_playwright() as pw:
         p = browser.new_page(viewport={"width":width,"height":900})
         p.set_default_timeout(3500)
         p.goto("http://127.0.0.1:4173")
-        p.get_by_label("Drive code").fill(code)
-        p.get_by_text("Open board").click()
+        role = {"desk": "Coordinator", "mira": "Mira", "dev": "Dev"}[code]
+        p.get_by_role("heading", name="Choose your role").wait_for()
+        assert not p.locator('input[type="password"]').count()
+        p.get_by_role("button", name=role, exact=True).click()
         p.get_by_text("Bundles",exact=True).wait_for()
         assert p.evaluate("document.documentElement.scrollWidth <= innerWidth")
         return p
+    def check_widths(page):
+        original = page.viewport_size
+        page.evaluate("document.fonts.ready.then(() => true)")
+        for width in (320, 375, 390, 650, 651, 768, 1024, 1081, 1251, 1366, 1920):
+            page.set_viewport_size({"width": width, "height": 768})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+            nav = page.get_by_role("navigation", name="Drive navigation")
+            assert nav.evaluate("n => n.scrollWidth <= n.clientWidth + 1"), width
+            assert nav.evaluate("""n => Array.from(n.children).every(b =>
+                b.getBoundingClientRect().height >= 44 && b.scrollWidth <= b.clientWidth + 1)"""), width
+        page.set_viewport_size(original)
+
     routing = os.getenv("TEST_REROUTE")
     c = login("desk",375 if routing=="mobile" else 1280)
+    check_widths(c)
     c.get_by_role("button",name="New bundle").click()
     c.get_by_label("Collection point").fill("Library steps")
     c.locator('[name=qty]').fill("12")
     c.get_by_text("List bundle").click()
     c.get_by_text("Library steps",exact=False).first.wait_for()
     a,b = login("mira",1280 if routing=="desktop" else 375),login("dev",1280)
+    check_widths(a)
     a.get_by_text("Claim pickup").first.click()
     a.get_by_text("Confirm pickup").first.wait_for()
     b.get_by_text("Claim pickup").first.click()
@@ -105,10 +121,10 @@ with sync_playwright() as pw:
     c.get_by_text("200 OK",exact=False).wait_for()
     c.get_by_role("button",name="New bundle").click()
     c.locator('[name=qty]').fill("40")
-    assert c.locator("select").input_value()=="0"
-    c.locator("select").select_option("2")
+    assert c.locator("dialog select").input_value()=="0"
+    c.locator("dialog select").select_option("2")
     c.locator('[name=qty]').fill("28")
-    assert c.locator("select").input_value()=="2"
+    assert c.locator("dialog select").input_value()=="2"
     c.get_by_label("Close").click()
     def tab(page,name):
         page.get_by_role("button",name=name,exact=True).click()

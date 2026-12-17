@@ -10,16 +10,13 @@ import {
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
 
-const table = process.env.TABLE || "Run";
+const table = process.env.DEMO_TABLE;
 const db = DynamoDBDocumentClient.from(
   new DynamoDBClient({ region: process.env.AWS_REGION || "ap-south-1" }),
 );
 const people = ["Coordinator", "Mira", "Dev"];
-const codes = [
-  process.env.ADMIN_CODE,
-  process.env.MIRA_CODE,
-  process.env.DEV_CODE,
-];
+// Public demo personas, never credentials for the original drive.
+const roles = new Map([["desk", people[0]], ["mira", people[1]], ["dev", people[2]]]);
 const reply = (statusCode, value) => ({
   statusCode,
   headers: { "content-type": "application/json", "cache-control": "no-store" },
@@ -291,19 +288,25 @@ function view(item, actor, now) {
 }
 // Older holds have no nonce. Match their exact timestamp only while the
 // nonce is absent. Every new claim gets a unique identity, even in the same ms.
-async function release({ id, reservation, claimed }, actor, time) {
+function matchHold({ reservation, claimed }) {
   const legacy = reservation === undefined;
   if (legacy ? !Number.isSafeInteger(claimed) : typeof reservation !== "string")
-    return error(409, "Reservation changed. Check the board.");
+    return null;
+  return {
+    condition: legacy
+      ? "attribute_not_exists(reservation) AND claimed = :identity"
+      : "reservation = :identity",
+    identity: legacy ? claimed : reservation,
+  };
+}
+async function release({ id }, actor, time, match) {
   const result = await db.send(
     new UpdateCommand({
       TableName: table,
       Key: { id },
       ConditionExpression:
         "#s = :held AND volunteer = :actor AND claimed > :cutoff AND " +
-        (legacy
-          ? "attribute_not_exists(reservation) AND claimed = :identity"
-          : "reservation = :identity"),
+        match.condition,
       UpdateExpression:
         "SET #s = :ready REMOVE volunteer, claimed, reservation",
       ExpressionAttributeNames: { "#s": "state" },
@@ -312,14 +315,14 @@ async function release({ id, reservation, claimed }, actor, time) {
         ":ready": "Ready",
         ":actor": actor,
         ":cutoff": time - hold,
-        ":identity": legacy ? claimed : reservation,
+        ":identity": match.identity,
       },
       ReturnValues: "ALL_NEW",
     }),
   );
   return reply(200, view(result.Attributes, actor, time));
 }
-async function transition(id, action, actor, time, pin, trial, routeId) {
+async function transition(id, action, actor, time, pin, trial, routeId, match) {
   const claim = action === "claim",
     collect = action === "collect";
   const values = {
@@ -340,7 +343,8 @@ async function transition(id, action, actor, time, pin, trial, routeId) {
       values[":trial"] = trial;
     }
   } else if (collect) {
-    condition += " AND claimed > :cutoff";
+    condition += " AND claimed > :cutoff AND " + match.condition;
+    values[":identity"] = match.identity;
     update += ", handoffCode = :pin REMOVE reservation";
     values[":pin"] = String(randomInt(10000000)).padStart(7, "0");
   } else {
@@ -420,9 +424,9 @@ export async function handler(event) {
         body: await readAsset(name),
       };
     }
-    const key = event.headers?.authorization?.match(/^Bearer (.+)$/)?.[1];
-    const actor = key && people[codes.indexOf(key)];
-    if (!actor) return error(401, "Enter a valid drive code.");
+    if (!table) return error(503, "Demo storage is not configured.");
+    const actor = roles.get(event.headers?.["x-demo-role"]);
+    if (!actor) return error(401, "Choose a demo role.");
     if (method === "GET") {
       let config = await capacity();
       let items;
@@ -492,7 +496,10 @@ export async function handler(event) {
       return error(400, "Enter the seven-digit handover code.");
     if (action === "ack") return await acknowledge(input, actor, time);
     try {
-      if (action === "release") return await release(input, actor, time);
+      const held = action === "release" || action === "collect";
+      const match = held ? matchHold(input) : null;
+      if (held && !match) return error(409, "Reservation changed. Check the board.");
+      if (action === "release") return await release(input, actor, time, match);
       return reply(
         200,
         view(
@@ -504,6 +511,7 @@ export async function handler(event) {
             input.pin,
             undefined,
             input.routeId,
+            match,
           ),
           actor,
           time,

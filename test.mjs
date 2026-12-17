@@ -6,7 +6,7 @@ after(() => server.close());
 const call = (key, data) =>
   handler({
     rawPath: "/api",
-    headers: { authorization: "Bearer " + key },
+    headers: { "x-demo-role": key },
     body: JSON.stringify(data),
     requestContext: { http: { method: data ? "POST" : "GET" } },
   });
@@ -16,6 +16,16 @@ const bundle = {
   shelter: 0,
   qty: 12,
 };
+test("all demo roles open without passwords and unknown roles fail closed", async () => {
+  for (const [role, actor] of [["desk", "Coordinator"], ["mira", "Mira"], ["dev", "Dev"]]) {
+    const response = await call(role);
+    assert.equal(response.statusCode, 200);
+    assert.equal(JSON.parse(response.body).actor, actor);
+  }
+  for (const invalid of [undefined, "", "admin", "constructor", "__proto__"])
+    assert.equal((await call(invalid)).statusCode, 401);
+});
+
 test("access and validation", async () => {
   assert.equal((await call("wrong")).statusCode, 401);
   assert.equal((await call("dev", bundle)).statusCode, 403);
@@ -26,16 +36,17 @@ for (const n of [2, 10, 100])
   test(n + " racing claims and guarded delivery", async () => {
     const { id } = JSON.parse((await call("desk", bundle)).body);
     let pin = "0000000";
-    const run = (key, action) => call(key, { id, action, pin });
+    const run = (key, action, reservation) => call(key, { id, action, pin, reservation });
     const results = await Promise.all(
       Array.from({ length: n }, (_, i) => run(i % 2 ? "mira" : "dev", "claim")),
     );
     assert.equal(results.filter((r) => r.statusCode === 409).length, n - 1);
-    const winner = JSON.parse(
+    const winningHold = JSON.parse(
       results.find((r) => r.statusCode === 200).body,
-    ).volunteer.toLowerCase();
+    );
+    const winner = winningHold.volunteer.toLowerCase();
     assert.equal((await run(winner, "deliver")).statusCode, 409);
-    assert.equal((await run(winner, "collect")).statusCode, 200);
+    assert.equal((await run(winner, "collect", winningHold.reservation)).statusCode, 200);
     pin = JSON.parse((await call("desk")).body).items.find(
       (x) => x.id === id,
     ).pin;
@@ -86,24 +97,26 @@ test("expired holds reopen atomically, collected bundles never expire", async (t
   const { id } = JSON.parse(
     (await call("desk", { ...bundle, shelter: 2 })).body,
   );
-  const act = (key, action) => call(key, { id, action });
+  const act = (key, action, reservation) => call(key, { id, action, reservation });
   const start = Date.now();
   const clock = t.mock.method(Date, "now", () => start);
-  assert.equal((await act("mira", "claim")).statusCode, 200);
+  const initial = JSON.parse((await act("mira", "claim")).body);
   clock.mock.mockImplementation(() => start + 899999);
   assert.equal((await act("dev", "claim")).statusCode, 409);
   clock.mock.mockImplementation(() => start + 900000);
-  assert.equal((await act("mira", "collect")).statusCode, 409);
+  assert.equal((await act("mira", "collect", initial.reservation)).statusCode, 409);
   assert.equal(
     JSON.parse((await call("dev")).body).items.find((x) => x.id === id).state,
     "Ready",
   );
   const race = await Promise.all(["mira", "dev"].map((k) => act(k, "claim")));
   assert.deepEqual(race.map((r) => r.statusCode).sort(), [200, 409]);
-  const owner = JSON.parse(
+  const current = JSON.parse(
     race.find((r) => r.statusCode === 200).body,
-  ).volunteer.toLowerCase();
-  const collected = await act(owner, "collect");
+  );
+  const owner = current.volunteer.toLowerCase();
+  assert.equal((await act(owner, "collect", initial.reservation)).statusCode, 409);
+  const collected = await act(owner, "collect", current.reservation);
   assert.equal(collected.statusCode, 200);
   assert.doesNotMatch(collected.body, /handoffCode|"pin"/);
   clock.mock.mockImplementation(() => start + 3600000);
@@ -182,6 +195,7 @@ async function holdFixture() {
   assert.ok(first.reservation);
   return {
     act,
+    first,
     release: (key) =>
       act("release", key, {
         reservation: first.reservation,
@@ -203,13 +217,17 @@ test("release is owner-only and frees a pickup for Dev", async () => {
 test("same millisecond reclaim rejects stale release and collection ends release rights", async (t) => {
   const now = Date.now();
   t.mock.method(Date, "now", () => now);
-  const { act, release, read } = await holdFixture();
+  const { act, release, read, first } = await holdFixture();
   await release();
   await act("claim");
   assert.equal((await release()).statusCode, 409);
   const b = await read();
   assert.equal(b.volunteer, "Mira");
-  await act("collect");
+  assert.equal((await act("collect", "mira", { reservation: first.reservation })).statusCode, 409);
+  assert.equal((await act("collect", "mira", { claimed: first.claimed })).statusCode, 409);
+  assert.equal((await act("collect")).statusCode, 409);
+  assert.deepEqual(await read(), b);
+  assert.equal((await act("collect", "mira", { reservation: b.reservation })).statusCode, 200);
   assert.equal(
     (await act("release", "mira", { reservation: b.reservation })).statusCode,
     409,
@@ -222,8 +240,11 @@ test("expired reservation cannot be released", async (t) => {
   assert.equal((await release()).statusCode, 409);
 });
 test("release and collection have a single winner", async () => {
-  const { act, release, read } = await holdFixture();
-  const [r, c] = await Promise.all([release(), act("collect")]);
+  const { act, release, read, first } = await holdFixture();
+  const [r, c] = await Promise.all([
+    release(),
+    act("collect", "mira", { reservation: first.reservation }),
+  ]);
   assert.deepEqual([r.statusCode, c.statusCode].sort(), [200, 409]);
   assert.equal(
     (await read()).state,

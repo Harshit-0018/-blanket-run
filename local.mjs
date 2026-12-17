@@ -13,10 +13,7 @@ export async function local(memory = false) {
     AWS_ACCESS_KEY_ID: "local",
     AWS_SECRET_ACCESS_KEY: "local",
     AWS_ENDPOINT_URL_DYNAMODB: "http://127.0.0.1:" + server.address().port,
-    ADMIN_CODE: "desk",
-    MIRA_CODE: "mira",
-    DEV_CODE: "dev",
-    TABLE: "Run",
+    DEMO_TABLE: "Run",
   });
   try {
     await new DynamoDBClient().send(

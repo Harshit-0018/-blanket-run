@@ -1,91 +1,42 @@
 import React from "react";
+
+// Shared, self-contained winter landscape for the sign-in and drive headers.
 export default function Hills() {
   return (
-    <svg
-      className="hills"
-      viewBox="0 0 660 260"
-      preserveAspectRatio="xMaxYMax meet"
-      aria-hidden="true"
-    >
-      <defs>
-        <g id="fir">
-          <path d="M0 0l-14 37h6l-13 29h8l-14 31h54L13 66h8L8 37h6Z" />
-          <path fill="#ffffff55" d="M0 0l-14 37 9-4-16 33 16-7-22 38L0 84Z" />
+    <svg className="hills" viewBox="0 0 680 260" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+      <circle cx="465" cy="87" r="63" fill="#ffbe70"/>
+      <path fill="#b6d7cb" d="M0 220L155 122l58 18L348 44l115 78 117-66 100 58v146H0Z"/>
+      <path fill="#fbfffa" d="M262 105l86-61 75 51-47-17 5 14-36-25-37 29 7-15Z"/>
+      <path fill="#83b5a5" d="M0 224Q245 98 381 139T680 83v177H0Z"/>
+      {Array.from({length:32},(_,i)=>(
+        <circle key={i} cx={65+i*83%608} cy={10+i*53%138} r={1+i%3/2} fill="white"/>
+      ))}
+      <path fill="#f9fcf6" d="M0 227Q220 122 404 181Q523 210 680 147v113H0Z"/>
+      <path fill="#cee5db" d="M0 250Q165 172 389 218T680 180v80H0Z"/>
+      {[125,168,209,252,305,558,630,677].map((x,i)=>(
+        <g key={x} transform={`translate(${x} ${185+i%3*10}) scale(${0.56+i%4*.17})`}>
+          <path fill={i%2?"#275f54":"#417e6e"} d="M-4 5v-19h-34l20-38h-10l19-34h-7L0-121l17 35h-7l19 34H18l21 38H4V5Z"/>
+          <path fill="#edf6ee" d="M0-121l17 35-17-10-16 10Zm-9 35-19 34 23-12-13 2Z"/>
         </g>
-        <g id="house">
-          <path fill="#ffd099" d="M0 40L40 0l40 40v52H0Z" />
-          <path fill="#b45135" d="M80 40h70v52H80z" />
-          <path fill="#eb794c" d="M40 0h75l42 44H80Z" />
-          <path
-            stroke="#fffae6"
-            strokeWidth="8"
-            fill="none"
-            d="M-5 43L40 0h75l42 44"
-          />
-          <path
-            fill="#204f48"
-            d="M28 92V54h23v38zM96 54h15v19H96zm27 0h15v19h-15z"
-          />
-          <circle cx="40" cy="31" r="8" fill="#fff4b7" />
-        </g>
-      </defs>
-      <circle cx="450" cy="80" r="51" fill="#ffcc82" />
-      <path
-        fill="#6baba0"
-        d="M0 244L231 76l60 40L355 48l105 95L590 23l70 61v176H0"
-      />
-      <path
-        fill="#ddedda"
-        d="M178 115l53-39 54 36-45-14-15 19-7-19zm120-7 57-60 61 55-46-20-17 13-11-15zm204-4 88-81 70 61-62-27-15 25-9-21z"
-      />
-      <path fill="#397b73" d="M0 260Q147 105 320 141T660 94V260" />
-      {Array.from({ length: 27 }, (_, i) => (
-        <use
-          key={i}
-          href="#fir"
-          fill="#265f58"
-          transform={
-            "translate(" +
-            (130 + i * 21) +
-            " " +
-            (136 + 19 * Math.sin(i * 8)) +
-            ") scale(" +
-            (0.44 + (i % 5) / 12) +
-            ")"
-          }
-        />
       ))}
-      <path fill="#c3dfce" d="M0 260Q206 119 393 179T660 160v100" />
-      <use href="#house" transform="translate(270 128) scale(.6)" />
-      <use href="#house" transform="translate(406 106) scale(.88)" />
-      <path fill="#f8f5e6" d="M0 260Q265 207 423 189T660 218V260" />
-      <path
-        fill="#edb56b"
-        d="M433 184q-120 27-29 38t-5 38h99q36-33-66-43t13-33"
-      />
-      {[90, 134, 198, 235, 558, 605, 654].map((x, i) => (
-        <use
-          key={x}
-          href="#fir"
-          fill="#113f39"
-          transform={
-            "translate(" +
-            x +
-            " 254) scale(" +
-            (0.67 + (i % 3) * 0.29) +
-            ") translate(0 -97)"
-          }
-        />
-      ))}
-      {Array.from({ length: 53 }, (_, i) => (
-        <circle
-          key={i}
-          cx={100 + ((i * 113) % 555)}
-          cy={(i * 37) % 200}
-          r={(i % 3) * 0.7 + 0.6}
-          fill="#fff9"
-        />
-      ))}
+      <g transform="translate(398 107)">
+        <path fill="#ce653c" d="M0 39L47 0h92l42 39v48H0Z"/>
+        <path fill="#ffcf8a" d="M0 39 47 0l43 39v48H0Z"/>
+        <path fill="#204c43" d="M47 0h94l50 43H92ZM29 87V49h27v38Z"/>
+        <path fill="none" stroke="#fff" strokeWidth="9" strokeLinejoin="round" d="M-9 44 47-3h94l51 46M47-3l47 46"/>
+        <path fill="#fff1b7" d="M108 54h19v19h-19zm37 0h19v19h-19z"/>
+        <circle cx="45" cy="27" r="8" fill="#fff"/>
+      </g>
+      <path fill="#fff" d="M30 260q137-59 355-42t295-15v57Z"/>
+      <g transform="translate(223 139)">
+        <ellipse cx="89" cy="93" rx="115" ry="6" fill="#bad7ce"/>
+        <rect x="0" y="0" width="119" height="78" rx="10" fill="#176b52"/>
+        <path fill="#ff9855" d="M118 19h35l24 33 14 5v22h-73Z"/>
+        <path fill="#173f38" d="M128 27h21l16 24h-37Z"/>
+        <path fill="#fff" d="M59 57 39 37c-13-16 10-27 20-13 10-14 33-3 20 13Z"/>
+        <path stroke="#153d35" strokeWidth="6" strokeLinecap="round" d="M0 77h191"/>
+        {[35,150].map(x=><g key={x}><circle cx={x} cy="78" r="17" fill="#173c36"/><circle cx={x} cy="78" r="7" fill="#dbece6"/></g>)}
+      </g>
     </svg>
   );
 }

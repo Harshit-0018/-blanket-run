@@ -1,5 +1,6 @@
 import Hills from "./Hills";
 import {
+  LayoutDashboard, ClipboardList, Map as MapIcon, ChartColumn, Snowflake,
   Search,
   Truck,
   House,
@@ -26,8 +27,13 @@ import {
   PackageOpen,
 } from "lucide-react";
 import "./style.css";
-import Operations from "./Operations";
+import Operations, { BoardRoutes } from "./Operations";
+import "./design.css";
 import { homes, targets as defaults, points } from "./relief";
+const navigation = {
+  Board: LayoutDashboard, Plan: ClipboardList, Map: MapIcon,
+  Impact: ChartColumn, "Cold wave": Snowflake, Activity: History, Shelters: House,
+};
 export type Bundle = {
   id: string;
   qty: number;
@@ -64,7 +70,24 @@ function wholeFits(needs: number[], qty: number) {
     .filter((x) => x.n >= qty)
     .sort((a, b) => a.n - b.n || a.i - b.i);
 }
+function BoardLoading() {
+  return (
+    <section className="loadingBoard" role="status">
+      <strong>Opening your drive…</strong>
+      <div aria-hidden="true">{Array.from({length: 8}, (_, i) => <i key={i} />)}</div>
+    </section>
+  );
+}
+
+const demoRoles = [
+  { id: "desk", name: "Coordinator", hint: "List bundles and manage shelters", icon: LayoutDashboard },
+  { id: "mira", name: "Mira", hint: "Volunteer · Claim and deliver", icon: Truck },
+  { id: "dev", name: "Dev", hint: "Volunteer · Try a competing claim", icon: UserRound },
+];
+
 function App() {
+  const [working, setWorking] = useState<{action?: string; id?: string; shelter?: number}>({});
+  const [failedDelivery, setFailedDelivery] = useState("");
   const [targets, setTargets] = useState(defaults);
   const [revision, setRevision] = useState(0);
   const [trial, setTrial] = useState<{
@@ -73,7 +96,7 @@ function App() {
   } | null>(null);
   const consume = useRef<((n: number) => void) | null>(null);
   const [manual, setManual] = useState(false);
-  const [key, K] = useState(sessionStorage.drive || ""),
+  const [role, setRole] = useState(() => demoRoles.find(r => r.id === sessionStorage.demoRole)?.id ?? ""),
     [actor, A] = useState(""),
     [items, I] = useState<Bundle[]>([]),
     [msg, M] = useState(""),
@@ -135,10 +158,12 @@ function App() {
   );
   const largest = needs.indexOf(Math.max(...needs));
   const done = sum(items.filter((b) => b.state === "Delivered"));
-  async function sync(data?: object, quiet = false, code = key) {
+  async function sync(data?: object, quiet = false, selected = role) {
     const n = ++seq.current;
     let wrote = false;
     if (!quiet) {
+      setWorking(data ?? {});
+      setFailedDelivery("");
       B(true);
       M("");
     }
@@ -146,7 +171,7 @@ function App() {
       const res = await fetch("/api", {
         method: body ? "POST" : "GET",
         headers: {
-          authorization: "Bearer " + code,
+          "x-demo-role": selected,
           "content-type": "application/json",
         },
         body: JSON.stringify(body),
@@ -154,7 +179,7 @@ function App() {
       });
       if (res.status === 401 && n === seq.current) {
         A("");
-        sessionStorage.removeItem("drive");
+        sessionStorage.removeItem("demoRole");
       }
       const json = await res.json();
       if (res.status === 409) {
@@ -164,7 +189,7 @@ function App() {
 
         const fresh = await fetch("/api", {
           signal: AbortSignal.timeout(8000),
-          headers: { authorization: "Bearer " + code },
+          headers: { "x-demo-role": selected },
         }).then((r) => r.json());
         if (fresh.items && seq.current === n) {
           if (body && "action" in body && body.action === "release") {
@@ -254,8 +279,8 @@ function App() {
       if (n === seq.current) {
         A(r.actor);
         accept(r);
-        sessionStorage.drive = code;
-        K(code);
+        sessionStorage.demoRole = selected;
+        setRole(selected);
 
         if (quiet)
           M((m) =>
@@ -264,6 +289,8 @@ function App() {
       }
     } catch (e) {
       if (n !== seq.current) return;
+      if (!wrote && data && "action" in data && data.action === "deliver" &&
+          "id" in data && typeof data.id === "string") setFailedDelivery(data.id);
       if (
         pending.current &&
         data &&
@@ -291,11 +318,15 @@ function App() {
           : "Offline or disconnected. Refresh before retrying.",
       );
     } finally {
-      if (!quiet) B(false);
+      if (!quiet) {
+        setWorking({});
+        B(false);
+      }
     }
   }
   useEffect(() => {
-    if (key) void sync();
+    sessionStorage.removeItem("drive");
+    if (role) void sync();
   }, []);
   useEffect(() => {
     if (!actor || busy || page === "Cold wave" || (open && retry)) return;
@@ -397,13 +428,14 @@ function App() {
     </div>
   );
   const shelters = (
-    <section className="panel">
+    <section className="panel demand">
       <h2>
         <House />
         Shelter requests
       </h2>
       <p>
-        {remaining} {remaining === 1 ? "blanket" : "blankets"} still needed
+        {remaining ? remaining + (remaining === 1 ? " blanket" : " blankets") + " still needed"
+          : "No additional blankets needed"}
       </p>
       {homes.map((h, i) => {
         const group = items.filter((b) => b.shelter === i),
@@ -416,7 +448,7 @@ function App() {
                 {sum(group)} / {targets[i]}
               </small>
             </div>
-            <div className="track">
+            <div className="track" aria-hidden="true">
               <div
                 style={{
                   width:
@@ -465,7 +497,7 @@ function App() {
                       defaultValue={targets[i]}
                     />
                   </label>
-                  <button disabled={busy}>Save request</button>
+                  <button disabled={busy}>{working.action === "request" && working.shelter === i ? "Saving…" : "Save request"}</button>
                 </form>
               </details>
             )}
@@ -518,24 +550,17 @@ function App() {
   );
   return (
     <>
-      <header>
+      <a className="skip" href="#content">Skip to content</a>
+      <header className={actor ? "workspace" : "masthead"}>
         <div className="wrap">
           <strong className="brand">
-            <Layers />
+            <HandHeart />
             Blanket Run
           </strong>
           {actor ? (
             <>
-              <nav>
-                {[
-                  "Board",
-                  ...(admin ? ["Plan"] : []),
-                  "Map",
-                  "Impact",
-                  "Cold wave",
-                  "Activity",
-                  "Shelters",
-                ].map((p) => (
+              <nav aria-label="Drive navigation">
+                {Object.entries(navigation).filter(([p]) => admin || p !== "Plan").map(([p, Icon]) => (
                   <button
                     key={p}
                     aria-pressed={page === p}
@@ -543,22 +568,24 @@ function App() {
                       if (page === "Cold wave" && p !== page)
                         void sync(undefined, true);
                       setPage(p);
+                      window.scrollTo(0, 0);
                     }}
                   >
-                    {p}
+                    <Icon aria-hidden="true" />{p}
                   </button>
                 ))}
               </nav>
               <button
                 className="link account"
-                title="Sign out"
+                aria-label={`Switch role, currently ${actor}`}
+                title="Switch role"
                 onClick={() => {
-                  sessionStorage.removeItem("drive");
+                  sessionStorage.removeItem("demoRole");
                   location.reload();
                 }}
               >
                 <UserRound />
-                {actor}
+                <div>{actor}<small>Switch role</small></div>
                 <LogOut />
               </button>
             </>
@@ -567,70 +594,45 @@ function App() {
           )}
         </div>
       </header>
-      <main className="wrap">
-        {!actor ? (
+      <main id="content" tabIndex={-1} className="wrap">
+        {!actor && busy ? <BoardLoading /> : !actor ? (
           <div className="welcome">
             <section className="intro">
               <label>WINTER RELIEF · 2026</label>
               <h1>
-                Every blanket
+                Share warmth.
                 <br />
-                accounted for.
+                Deliver hope.
               </h1>
               <p>
-                Connect campus collections to shelter requests, one pickup at a
-                time.
+                Connect campus pickups with shelters and follow every blanket
+                from donation to delivery.
               </p>
               <Hills />
             </section>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                sync();
-              }}
-            >
-              <HandHeart size={38} />
-              <h2>Join the drive</h2>
-              <p>Enter the code from your drive coordinator.</p>
+            <section className="rolePicker" aria-labelledby="choose-role">
+              <HandHeart aria-hidden="true" />
+              <h2 id="choose-role">Choose your role</h2>
+              <p>Explore the shared demo. Use fictional data only.</p>
               {message}
-              <label>
-                Drive code
-                <input
-                  required
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="Enter your code"
-                  value={key}
-                  onChange={(e) => K(e.target.value)}
-                />
-              </label>
-              <button disabled={busy}>
-                Open board <ArrowRight />
-              </button>
-              {["localhost", "127.0.0.1"].includes(location.hostname) && (
-                <div className="quick">
-                  <small>Local demo · Choose a role</small>
-                  <div className="row">
-                    {["desk", "mira", "dev"].map((code, i) => (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        className="soft"
-                        key={code}
-                        onClick={() => sync(undefined, false, code)}
-                      >
-                        {["Coordinator", "Mira", "Dev"][i]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </form>
+              <div className="roleChoices">
+                {demoRoles.map(({ id, name, hint, icon: Icon }) => (
+                  <button key={id} type="button" disabled={busy}
+                    aria-label={name} onClick={() => sync(undefined, false, id)}>
+                    <Icon aria-hidden="true" />
+                    <div><strong>{name}</strong><small>{hint}</small></div>
+                    <ArrowRight aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+              <small>Start as Coordinator to list a bundle. Open another tab to try a volunteer role.</small>
+            </section>
           </div>
         ) : (
           <>
             {special ? (
               <>
+                {offline && <p role="status" className="network">Connection interrupted. Showing the last synced drive.</p>}
                 {!open && message}
                 <Operations
                   key={page}
@@ -656,10 +658,10 @@ function App() {
                   <Hills />
                   <div>
                     <label>CAMPUS WINTER DRIVE &nbsp; / &nbsp; 2026</label>
-                    <h1>{admin ? "Drive overview" : "Pickup board"}</h1>
+                    <h1>{page !== "Board" ? page : admin ? "Drive overview" : "Pickup board"}</h1>
                     <p>
                       {admin
-                        ? remaining +
+                        ? remaining === 0 ? done >= sum(items) ? "All shelter requests fulfilled." : "All requests covered. Deliveries are pending." : remaining +
                           (remaining === 1 ? " blanket" : " blankets") +
                           " still needed across the drive."
                         : items.filter((b) => b.state === "Ready").length +
@@ -674,7 +676,7 @@ function App() {
                     </p>
                   </div>
                 </section>
-                <div className="metrics">
+                <div className="metrics" role="group" aria-label="Drive totals">
                   {[
                     [Layers, total, "Blankets listed"],
                     [
@@ -698,7 +700,7 @@ function App() {
                     </div>
                   ))}
                 </div>
-                <div className="sync">
+                <div className={offline ? "sync offline" : "sync"}>
                   <Clock />
                   {offline ? "Connection interrupted · " : ""}Last synced{" "}
                   {new Date(time).toLocaleTimeString("en-IN", {
@@ -732,9 +734,16 @@ function App() {
                         sync({ action: "race" });
                       }}
                     >
-                      Run claim race <ArrowRight />
+                      {working.action === "race" ? "Running race…" : "Run claim race"} <ArrowRight />
                     </button>
                     <div aria-live="polite">
+                      {(trial || working.action === "race") && (
+                        <div className="contest">
+                          <b><UserRound />{trial?.results[0]?.name ?? "Volunteer 1"}</b>
+                          <div><Box />One test pickup</div>
+                          <b><UserRound />{trial?.results[1]?.name ?? "Volunteer 2"}</b>
+                        </div>
+                      )}
                       {trial && (
                         <>
                           <div className="results">
@@ -743,7 +752,7 @@ function App() {
                                 key={r.name}
                                 className={r.status === 200 ? "won" : "lost"}
                               >
-                                <strong>{r.name}</strong>
+                                <strong>{r.status === 200 ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />} {r.name}</strong>
                                 <h3>
                                   {r.status === 200
                                     ? "Pickup reserved"
@@ -775,7 +784,7 @@ function App() {
                   ) : (
                     <article>
                       <div className="row">
-                        <h2>Bundles</h2>
+                        <div className="bundleTitle"><h2>Bundles</h2><small>{visible.length} of {items.length}</small></div>
                         {admin && (
                           <button
                             onClick={() => {
@@ -801,7 +810,7 @@ function App() {
                           onChange={(e) => setQuery(e.target.value)}
                         />
                       </div>
-                      <nav>
+                      <nav aria-label="Bundle filters">
                         {[
                           "All",
                           "Ready",
@@ -822,7 +831,7 @@ function App() {
                           <PackageOpen size={40} />
                           <h3>
                             {items.length
-                              ? "No matching bundles"
+                              ? tab === "Mine" && !query.trim() ? "No pickups assigned to you" : "No matching bundles"
                               : "No bundles yet"}
                           </h3>
                           {items.length ? (
@@ -884,28 +893,38 @@ function App() {
                           >
                             <div className="row">
                               <code>{ref(b)}</code>
-                              <span data-state={b.state}>{b.state}</span>
+                              <span data-state={b.state}>
+                                {b.state === "Ready" ? <Box /> : b.state === "Claimed" ? <Clock /> : b.state === "In transit" ? <Truck /> : <CheckCircle2 />}
+                                {b.state}
+                              </span>
                             </div>
                             <h3>
                               <MapPin />
-                              {b.pickup}
+                              <strong>{b.pickup}</strong>
                               <ArrowRight />
-                              {homes[b.shelter]}
+                              <strong>{homes[b.shelter]}</strong>
                             </h3>
                             <div className="row meta">
                               <div>
                                 <Layers />
-                                {b.qty} blankets <UserRound />
+                                <strong>{b.qty} {b.qty === 1 ? "blanket" : "blankets"}</strong> <UserRound />
                                 {b.volunteer || "Unassigned"}
                               </div>
                               {!admin && next && next[0] !== "deliver" && (
                                 <button
                                   disabled={busy || secs === 0}
                                   onClick={() =>
-                                    sync({ action: next[0], id: b.id })
+                                    sync({
+                                      action: next[0],
+                                      id: b.id,
+                                      ...(next[0] === "collect" && {
+                                        reservation: b.reservation,
+                                        claimed: b.claimed,
+                                      }),
+                                    })
                                   }
                                 >
-                                  {next[1]}
+                                  {working.id === b.id && working.action === next[0] ? "Saving…" : next[1]}
                                   <ArrowRight />
                                 </button>
                               )}
@@ -938,7 +957,7 @@ function App() {
                                         })
                                       }
                                     >
-                                      Acknowledge destination
+                                      {working.id === b.id && working.action === "ack" ? "Saving…" : <>Acknowledge destination</>}
                                     </button>
                                   )}
                               </div>
@@ -975,7 +994,7 @@ function App() {
                                         })
                                       }
                                     >
-                                      Confirm reroute to {homes[alternate]}
+                                      {working.id === b.id && working.action === "reroute" ? "Saving…" : <>Confirm reroute to {homes[alternate]}</>}
                                     </button>
                                   </>
                                 )}
@@ -986,7 +1005,7 @@ function App() {
                                 className={
                                   secs !== null && secs < 120
                                     ? "hold urgent"
-                                    : "hold"
+                                    : secs !== null && secs <= 300 ? "hold soon" : "hold calm"
                                 }
                               >
                                 <Clock />
@@ -1022,7 +1041,7 @@ function App() {
                                     })
                                   }
                                 >
-                                  Release reservation
+                                  {working.id === b.id && working.action === "release" ? "Saving…" : <>Release reservation</>}
                                 </button>
                               )}
                             {b.expired && (
@@ -1051,6 +1070,7 @@ function App() {
                                 <form
                                   key={b.routeId ?? "original"}
                                   className="verify"
+                                  aria-label={`Delivery to ${homes[b.shelter]}`}
                                   onSubmit={(e) => {
                                     e.preventDefault();
                                     sync({
@@ -1070,15 +1090,22 @@ function App() {
                                       type="password"
                                       inputMode="numeric"
                                       autoComplete="off"
+                                      aria-invalid={failedDelivery === b.id && !!msg}
+                                      aria-describedby={failedDelivery === b.id && msg ? "delivery-error" : undefined}
+                                      onInput={() => setFailedDelivery("")}
+                                      title="Enter the seven digits from the shelter"
                                       pattern="[0-9]{7}"
                                       required
                                       maxLength={7}
-                                      placeholder="7 digits from shelter"
+                                      placeholder="7 digits"
                                     />
                                   </label>
                                   <button disabled={busy}>
-                                    Mark delivered <CheckCircle2 />
+                                    {working.id === b.id && working.action === "deliver" ? "Saving…" : <>Mark delivered <CheckCircle2 /></>}
                                   </button>
+                                  {failedDelivery === b.id && msg && <small id="delivery-error" role="alert">
+                                    {offline ? "Reconnect before trying again." : "Verify the seven digits and check that this delivery is still assigned to you."}
+                                  </small>}
                                 </form>
                               )}
                             <details>
@@ -1105,6 +1132,7 @@ function App() {
                   )}
                   <aside>
                     {page === "Shelters" ? activity() : shelters}
+                    {admin && page === "Board" && <BoardRoutes items={items} needs={needs} />}
                     {page === "Board" && activity()}
                   </aside>
                 </div>
@@ -1185,7 +1213,8 @@ function App() {
                     <input
                       required
                       readOnly={page === "Plan"}
-                      name="qty"
+                      placeholder="1–200"
+                    name="qty"
                       type="number"
                       min="1"
                       max="200"
@@ -1209,7 +1238,7 @@ function App() {
                       ))}
                     </select>
                   </label>
-                  <small>
+                  <small className={excess ? "surplus" : "fitAdvice"}>
                     {retry
                       ? "Retry keeps the same load and destination."
                       : Number(qty) > needs[destination]
@@ -1243,7 +1272,7 @@ function App() {
                 <button
                   disabled={busy || (!retry && excess && extra !== consent)}
                 >
-                  {retry ? "Retry same listing" : "List bundle"}
+                  {working.action === "create" ? "Saving…" : retry ? "Retry same listing" : "List bundle"}
                   <ArrowRight />
                 </button>
               </form>

@@ -1,0 +1,327 @@
+/* Shared interface tokens and type */
+:root {
+  --ink: #172f29;
+  --green: #12664e;
+  --forest: #103e34;
+  --muted: #536961;
+  --line: #dce6e1;
+  --mint: #e4f4ed;
+  --depth: 0 2px 4px #173e3006, 0 8px 24px #173e3005;
+  --bar: 78px;
+}
+body {
+  background: #f6f8f6;
+  color: var(--ink);
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+h1, .welcome h2, .opTitle h1 {
+  font: 720 clamp(30px, 3vw, 40px)/1.12 Inter, "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -.045em;
+  margin: 7px 0;
+}
+h2, article h2 {font-size: 21px; line-height: 1.25}
+h2 svg, .card h3 svg:first-child {color: var(--green)}
+small, p, .sync, .meta, footer {color: var(--muted)}
+button, input, select {border-radius: 9px; min-width: 0}
+input, select {border-color: #ccd9d3}
+button {background: var(--green); transition: background .16s, box-shadow .16s, transform .16s}
+button:hover {background: var(--forest)}
+button:active:not(:disabled) {transform: translateY(1px)}
+button:focus-visible, summary:focus-visible, input:focus, select:focus {
+  outline: 3px solid #348567; outline-offset: 2px;
+}
+input:focus, select:focus {border-color: var(--green); box-shadow: 0 0 0 5px #176b5212}
+.panel, .card, .empty, dialog, .numbers > div {
+  border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--depth);
+}
+dialog {width: min(94vw, 490px); max-height: 90dvh; box-shadow: 0 20px 100px #0e36283b}
+dialog[open], .message, .results {animation: enter .2s ease-out}
+@keyframes enter {from {opacity: 0; transform: translateY(5px)}}
+.message {box-shadow: var(--depth); font-weight: 550; font-size: 14px}
+.brand {white-space: nowrap; font-weight: 750; letter-spacing: -.045em; color: var(--forest)}
+.brand svg {background: var(--green); border-radius: 11px}
+.account div {text-align: left; line-height: 1.35}
+.account small {display: block; font-size: 11px; font-weight: 500}
+.account svg:first-child {width: 34px; height: 34px; padding: 8px; background: var(--mint); border-radius: 50%}
+.account svg:last-child {margin-left: auto}
+.workspace nav button {color: var(--muted); font-weight: 550}
+.workspace nav button[aria-pressed=true] {background: var(--mint); color: #10563f; font-weight: 700}
+/* Keep the active workspace visible without sacrificing the board width. */
+.workspace {position: sticky; top: 0; z-index: 5; box-shadow: 0 2px 10px #103e3405}
+.workspace .wrap, .workspace + main {width: min(1400px, 93%)}
+.workspace .wrap {gap: 10px}
+.workspace nav button {padding: 11px clamp(7px, .8vw, 14px); font-size: 13px; gap: 6px}
+.account {padding: 6px; gap: 8px}
+.workspace + main .message {top: calc(var(--bar) + 5px)}
+html {scroll-padding-top: calc(var(--bar) + 14px)}
+@media (max-width: 1080px) {
+  :root {--bar: 132px}
+  .workspace .wrap {gap: 8px}
+  .workspace nav {display: flex; gap: 4px; flex-wrap: wrap; justify-content: start; padding: 4px}
+  .workspace nav button {flex: 1 0 auto; min-height: 44px}
+  .workspace nav button svg {width: 16px}
+  .account {padding: 4px}
+}
+@media (min-width: 651px) and (max-width: 760px) {
+  .workspace nav button {padding-inline: 6px}
+  .workspace nav button svg {display: none}
+}
+/* Access */
+.masthead {background: transparent; border: 0}
+.masthead .wrap {max-width: 1130px}
+.welcome {max-width: 1130px; min-height: clamp(565px, 72vh, 760px); margin-top: 3vh; box-shadow: 0 22px 75px #133c3010}
+.intro {background: #dcefe6; color: var(--forest); padding: 10% 9% 40%}
+.intro h1 {font-size: clamp(44px, 5vw, 68px); margin: 20px 0}
+.intro p {color: #355d50; max-width: 385px; font-size: 17px}
+.intro .hills {width: 100%; height: auto}
+.welcome .rolePicker {padding: 11%; gap: 21px}
+.welcome .rolePicker > svg {color: var(--green); width: 50px; height: 50px; padding: 11px; background: var(--mint); border-radius: 15px}
+.welcome h2 {font-size: 32px; margin: 0}
+.welcome .rolePicker > button {min-height: 50px}
+.quick button {padding-inline: 9px; flex-basis: auto}
+/* Overview and operations */
+.hero, .opTitle {isolation: isolate; position: relative; overflow: hidden; color: var(--forest); background: #deefe7; border-radius: 18px; padding: 24px 30px}
+.hero .hills {width: 49%; z-index: -1}
+.hero label, .intro label, .opTitle label {color: #27634f; font-size: 10.5px; letter-spacing: .14em; font-weight: 750}
+.hero p, .opTitle p {font-size: 15px; color: #375e53}
+.hero > div {max-width: 56%}
+.opTitle {border-left: 5px solid var(--green)}
+.opTitle p {max-width: 68ch}
+.ops .numbers > div {border-radius: 14px}
+.ops .numbers strong {color: var(--green)}
+.panel .numbers > div {background: #f3f7f4; box-shadow: none}
+.campus svg {border: 1px solid var(--line)}
+.metrics {background: none; border: 0; box-shadow: none; gap: 14px; padding: 0}
+.metrics > div, .metrics > div:last-child, .metrics > div:nth-child(2) {
+  background: white; border-radius: 14px; border: 1px solid var(--line); padding: 17px 19px; box-shadow: var(--depth);
+  justify-content: space-between; flex-direction: row-reverse; gap: 6px;
+}
+.metrics small {font-weight: 550}
+.metrics strong {font-size: 30px; margin-top: 4px}
+.metrics svg {border-radius: 12px; width: 40px; height: 40px; padding: 9px}
+.metrics > div:last-child svg {color: #fff; background: var(--green)}
+.sync {margin: 7px 0; gap: 7px}
+.sync > svg {color: var(--green)}
+.sync.offline {color: #9b341f}
+.sync button:disabled svg {animation: spinning 1s linear infinite}
+@keyframes spinning {to {transform: rotate(360deg)}}
+.race {background: #fffaf0; border: 1px solid #ebdfc6; padding: 12px 17px; margin-bottom: 20px}
+.race summary {font-size: 14px; color: #493e2b}
+.race summary span {border-radius: 6px; background: #ffebc5; color: #814715}
+.results strong {display: flex; align-items: center; gap: 8px}
+.results .won {background: #e3f5ea}
+.results .lost {background: #ffefda}
+.layout {gap: 22px; grid-template-columns: minmax(0,1.85fr) minmax(300px,1fr)}
+.layout article {min-width: 0}
+.layout article > .row {min-height: 46px}
+article nav button {padding: 8px 12px; font-size: 13px}
+article nav button[aria-pressed=true] {color: white; background: var(--forest)}
+.search {margin: 14px 0}
+.search svg {top: 50%; transform: translateY(-50%)}
+.card {padding: 20px; transition: border-color .18s, box-shadow .18s}
+.card:hover {border-color: #afc9be; box-shadow: 0 5px 18px #1542340c}
+.card h3 {font-size: 18px; margin: 16px 0; gap: 9px}
+.card h3 svg:nth-of-type(2) {color: #6b877d}
+.card code {font-size: 12px; letter-spacing: .06em}
+.meta {border-top: 1px solid #edf1ef; padding-top: 14px}
+.meta > div {font-size: 13px}
+span[data-state] {display: inline-flex; align-items: center; gap: 7px; background: #155741; color: white}
+span[data-state] svg {width: 14px; height: 14px}
+span[data-state="Ready"] {color: #116043; background: #dff5e9}
+span[data-state="Claimed"] {color: #894908; background: #fff0d4}
+span[data-state="In transit"] {color: #234fac; background: #eaf1ff}
+.hold strong {font-size: 16px}
+.receipt strong, .verify input {letter-spacing: .18em; font-family: ui-monospace, monospace}
+.redirect:not(.warning) {color: #52398c; background: #f4efff}
+.panel h2 {font-size: 19px}
+.home .row {font-size: 14px}
+.home .row small {font-weight: 650}
+.track {height: 9px; margin-block: 11px 6px}
+.track div {transition: width .32s ease}
+.editRequest {border: none; margin: 3px 0 0; padding: 0}
+.editRequest summary {font-size: 12px}
+.event {font-size: 14px}
+.empty {padding-block: 44px; border-style: dashed; box-shadow: none}
+.empty > svg {color: var(--green)}
+@media (max-width: 1200px) {
+  .metrics > div, .metrics > div:last-child, .metrics > div:nth-child(2) {padding: 14px}
+  .metrics small {font-size: 12px}
+  .metrics svg {width: 34px; height: 34px; padding: 7px}
+}
+@media (max-width: 900px) {
+  .layout {grid-template-columns: minmax(0, 1fr)}
+  .welcome {max-width: 540px; margin-top: 10px; grid-template-columns: minmax(0,1fr)}
+  .intro {padding: 30px 28px 37%}
+  .intro h1 {font-size: 40px; margin: 10px 0}
+  .welcome .rolePicker {padding: 30px; gap: 17px}
+  .welcome .rolePicker > svg {display: none}
+  .hero p {max-width: none}
+  .hero .hills {width: 46%; height: auto}
+}
+@media (max-width: 650px) {
+  :root {--bar: 0px}
+  .workspace {position: static}
+  .workspace .wrap, .workspace + main {width: calc(100% - 32px)}
+  .wrap {width: calc(100% - 32px)}
+  .masthead .wrap, .workspace .wrap {min-height: 60px; padding: 8px 0}
+  .workspace nav {display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 2px}
+  .workspace nav:has(button:nth-child(6):last-child) {grid-template-columns: repeat(3,minmax(0,1fr))}
+  .workspace nav button {flex-direction: column; gap: 3px; font-size: clamp(11px, 3vw, 12px); padding: 6px 0}
+  .workspace nav button svg {width: 18px}
+  .account svg:first-child {display: none}
+  .account div {font-size: 13px}
+  .hero, .opTitle {padding: 18px; border-radius: 14px}
+  .hero > div {max-width: 100%}
+  .hero p {max-width: 60%; font-size: 13px}
+  .hero h1, .opTitle h1 {font-size: 27px}
+  .hero .hills {width: 44%}
+  .metrics {gap: 9px; margin-top: 12px}
+  .metrics > div, .metrics > div:last-child, .metrics > div:nth-child(2) {padding: 12px; position: relative}
+  .metrics strong {font-size: 24px}
+  .metrics > div {display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px}
+  .metrics > div > div {display: contents}
+  .metrics svg {width: 27px; height: 27px; padding: 5px; grid-area: 2 / 2}
+  .metrics small {grid-column: 1 / -1}
+  .metrics strong {grid-area: 2 / 1; overflow-wrap: anywhere; margin-top: 0}
+  .metrics small {font-size: 11px}
+  .sync {margin: 2px 0}
+  .race {padding: 8px 12px; margin-bottom: 16px}
+  .race summary {font-size: 13px}
+  .race summary span {padding: 5px 8px}
+  article nav {gap: 3px}
+  article nav button {font-size: 12px; padding: 8px; min-height: 44px}
+  .card {padding: 16px; margin-bottom: 12px}
+  .card h3 {font-size: 16px; grid-template-columns: 18px minmax(0,1fr); gap: 8px}
+  .meta > div {gap: 6px; font-size: 13px}
+  .meta button, .card .release {width: 100%; min-height: 46px}
+  .search input {font-size: 16px}
+  .intro {padding: 20px 20px 34%}
+  .intro h1 {font-size: 34px}
+  .intro p {font-size: 14px}
+  .welcome .rolePicker {padding: 22px}
+  .welcome h2 {font-size: 25px}
+  .welcome .rolePicker p {font-size: 14px}
+  .editRequest summary {min-height: 44px}
+  .layout {gap: 6px}
+}
+@media (max-width: 375px) {
+  .brand {font-size: 17px; gap: 6px}
+  .brand svg {width: 32px; height: 32px; padding: 6px}
+  .metrics svg {display: none}
+  .metrics > div {grid-template-columns: minmax(0,1fr)}
+  .hero .hills {display: none}
+  .hero p {max-width: none}
+  .layout article > .row {flex-wrap: wrap}
+  .layout article > .row button {padding-inline: 10px}
+}
+/* Feedback and contextual actions */
+h1, h2, h3, .welcome h2, .opTitle h1, .brand {font-family: Manrope, Inter, system-ui, sans-serif; font-weight: 700}
+.bundleTitle, .contest, .contest b, .contest > div {display: flex; align-items: center; gap: 9px}
+.bundleTitle small {font-size: 12px; white-space: nowrap}
+.hold.calm {background: #edf6f2; color: #155740}
+.hold.soon {background: #fff1d9; color: #814307}
+.hold.urgent {border-left: 4px solid #b6381d}
+.network, .surplus, .fitAdvice {padding: 12px 14px; border-radius: 9px; background: #fff1d9; color: #7b3b0b}
+.fitAdvice {background: var(--mint); color: var(--forest)}
+.network {margin-top: 15px}
+.verify input[aria-invalid=true], input:user-invalid {border-color: #ad261e; background: #fff9f9}
+#delivery-error {flex: 1 0 100%; color: #9c261d; font-weight: 600}
+.message.success > svg {animation: confirm .42s ease-out}
+@keyframes confirm {0% {transform: scale(.5)} 60% {transform: scale(1.25)}}
+.contest {position: relative; justify-content: space-around; padding: 15px; border-radius: 14px; background: #fff; border: 1px solid #eee5d5}
+.contest::before {content: ""; position: absolute; left: 20%; right: 20%; border-top: 2px dashed #bbcdbe}
+.contest > * {position: relative; background: white; padding: 8px; font-size: 14px}
+.contest > div {background: var(--mint); color: var(--forest); border-radius: 9px; font-weight: 700}
+.contest svg {width: 19px}
+.results {grid-template-columns: repeat(2,minmax(0,1fr))}
+.results h3 {font-size: 17px}
+.loadingBoard {margin: 32px auto; max-width: 1200px}
+.loadingBoard > div {margin-top: 20px; display: grid; grid-template-columns: repeat(4,1fr); gap: 18px}
+.loadingBoard i {height: 95px; border-radius: 15px; background: linear-gradient(100deg,#e2ede8 20%,#f2f6f4 45%,#e2ede8 70%); background-size: 250% 100%; animation: loading 1.4s ease-in-out infinite}
+.loadingBoard i:first-child {grid-column: 1/-1; height: 165px}
+.loadingBoard i:nth-child(n+6) {grid-column: span 2; height: 165px}
+@keyframes loading {from {background-position: 100% 0} to {background-position: 0 0}}
+.overviewMap h2 {margin-bottom: 15px}
+.overviewMap .mapSelect {display: block !important; margin-top: 14px}
+.overviewMap .campus g[role] text:last-child, .overviewMap .campus g[role] rect {display: none}
+.overviewMap .campus g[role] text {font-size: 26px; transform: translateY(4px)}
+.overviewMap .campus g[role] circle:nth-child(2) {r: 25px}
+.campus g[aria-pressed=true] circle:nth-child(2) {stroke: #ffbb66; stroke-width: 7px}
+.campus g[role]:focus-visible circle:nth-child(2) {stroke: #102820; stroke-width: 6px}
+.campus g {transition: opacity .18s}
+.movingRoute {animation: travel 1.2s linear infinite}
+@keyframes travel {to {stroke-dashoffset: -28}}
+.mapKey b::before {content: ""; display: inline-block; height: 9px; width: 9px; background: currentColor; margin-right: 6px; border-radius: 50%}
+.overviewMap .pins {display: none}
+.card, .home, .event, .message, .redirect {overflow-wrap: anywhere}
+.card h3, .meta > div, .verify, .card button {min-width: 0; max-width: 100%}
+.card h3 {line-height: 1.4; display: grid; grid-template-columns: auto minmax(0,auto) auto minmax(0,auto); justify-content: start}
+.card h3 > strong {font-weight: inherit; min-width: 0; overflow-wrap: anywhere}
+@media (max-width: 650px) {
+  .card h3 {grid-template-columns: 18px minmax(0,1fr)}
+}
+.card .meta strong {font-size: 15px; color: var(--ink)}
+button, summary, .icon {min-height: 44px}
+.sync .icon {min-width: 44px}
+.editRequest summary {padding: 0}
+.sync {margin: 1px 0}
+@media (max-width: 650px) {
+  .contest {gap: 2px; padding: 6px}
+  .contest > * {font-size: 11px; flex-direction: column; text-align: center; padding: 5px}
+  .results {gap: 7px}
+  .results > div {padding: 9px; overflow-wrap: anywhere}
+  .results h3 {font-size: 14px}
+  .results code {font-size: 11px; letter-spacing: 0}
+  .loadingBoard > div {grid-template-columns: 1fr 1fr}
+  .bundleTitle {display: block}
+  .bundleTitle small {display: block}
+  .workspace nav button {min-height: 46px}
+  .verify input {font-size: 16px}
+  .meta > div {flex-wrap: wrap}
+  dialog input, dialog select {min-height: 44px; max-width: 100%}
+  dialog input[type=checkbox] {min-height: auto}
+}
+@media (max-height: 550px) {
+  .workspace {position: static}
+  :root {--bar: 0px}
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {animation: none !important; transition: none !important}
+}
+.skip {position: fixed; top: -100px; left: 12px; z-index: 10; background: var(--forest); padding: 12px; border-radius: 8px; color: white}
+.skip:focus {top: 8px}
+@media (min-width: 1081px) and (max-width: 1250px) {
+  .workspace nav button {padding-inline: 8px}
+  .workspace nav button svg {display: none}
+}
+@media (max-width: 650px) {
+  .layout .card h3 {overflow-wrap: anywhere}
+  .workspace nav {padding-inline: 0}
+  .race summary {flex-wrap: wrap; gap: 6px}
+  .race summary svg {margin-left: 0}
+}
+
+.rolePicker {display: grid; min-width: 0; align-content: center}
+.roleChoices {display: grid; gap: 12px}
+.roleChoices button {
+  padding: 16px; display: grid; grid-template-columns: auto minmax(0,1fr) auto;
+  text-align: left; gap: 14px; border: 1px solid var(--line);
+  background: white; color: var(--forest); border-radius: 13px;
+}
+.roleChoices button:hover {background: var(--mint); border-color: var(--green)}
+.roleChoices button:first-child {color: white; background: var(--green)}
+.roleChoices button:first-child:hover {background: var(--forest)}
+.roleChoices button:first-child small {color: #e2f5ec}
+.roleChoices strong {font-size: 16px}
+.roleChoices small {display: block; font-size: 12px; font-weight: 400}
+.roleChoices svg:first-child {width: 22px; height: 22px}
+@media (max-width: 650px) {
+  .welcome .rolePicker {padding: 18px; gap: 14px}
+  .roleChoices button {padding: 12px; gap: 10px}
+  .welcome .intro {padding: 18px}
+  .welcome .intro h1 {font-size: 24px; margin: 6px 0}
+  .welcome .intro .hills {width: 45%}
+  .welcome .intro p {display: none}
+  .workspace .account small {display: block}
+}

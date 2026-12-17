@@ -20,7 +20,7 @@ beforeEach(async () => {
 async function send(key, data, status = 200) {
   const r = await handler({
     rawPath: "/api",
-    headers: { authorization: "Bearer " + key },
+    headers: { "x-demo-role": key },
     body: JSON.stringify(data),
     requestContext: { http: { method: data ? "POST" : "GET" } },
   });
@@ -40,7 +40,8 @@ const listing = {
 };
 async function trip(fields = {}) {
   const { id } = await desk({ ...listing, ...fields }, 201);
-  for (const action of ["claim", "collect"]) await send("mira", { action, id });
+  const { reservation } = await send("mira", { action: "claim", id });
+  await send("mira", { action: "collect", id, reservation });
   return read(id);
 }
 const move = async (b, shelter) => ({
@@ -171,10 +172,12 @@ test("legacy UUID holds release by timestamp and legacy trips can move", async (
       },
     }),
   );
+  await send("mira", { action: "collect", id, claimed: claimed - 1 }, 409);
   await send("mira", { action: "release", id, claimed });
-  await send("mira", { action: "claim", id });
+  const { reservation } = await send("mira", { action: "claim", id });
   await send("mira", { action: "release", id, claimed }, 409);
-  await send("mira", { action: "collect", id });
+  await send("mira", { action: "collect", id, claimed }, 409);
+  await send("mira", { action: "collect", id, reservation });
   await req(1, 4);
   await desk(await move({ id }, 0));
   await desk({ ...listing, qty: 4 }, 201);

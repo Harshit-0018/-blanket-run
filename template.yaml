@@ -1,36 +1,17 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: Blanket Run campus winter drive - public web UI with private role codes.
-Parameters:
-  Desk:
-    Type: String
-    NoEcho: true
-    MinLength: 24
-    MaxLength: 64
-    AllowedPattern: '[A-Za-z0-9]{24,64}'
-  Mira:
-    Type: String
-    NoEcho: true
-    MinLength: 24
-    MaxLength: 64
-    AllowedPattern: '[A-Za-z0-9]{24,64}'
-  Dev:
-    Type: String
-    NoEcho: true
-    MinLength: 24
-    MaxLength: 64
-    AllowedPattern: '[A-Za-z0-9]{24,64}'
-Rules:
-  DistinctCodes:
-    Assertions:
-      - Assert: !Not [!Equals [!Ref Desk, !Ref Mira]]
-        AssertDescription: Desk and Mira must differ
-      - Assert: !Not [!Equals [!Ref Desk, !Ref Dev]]
-        AssertDescription: Desk and Dev must differ
-      - Assert: !Not [!Equals [!Ref Mira, !Ref Dev]]
-        AssertDescription: Mira and Dev must differ
+Description: Blanket Run public judging demo with three selectable roles.
 Resources:
+  # Preserve the original drive on stack updates. The demo Lambda has no access.
   Bundles:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+  JudgeBundles:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
@@ -54,15 +35,12 @@ Resources:
       MemorySize: 256
       Environment:
         Variables:
-          TABLE: !Ref Bundles
-          ADMIN_CODE: !Ref Desk
-          MIRA_CODE: !Ref Mira
-          DEV_CODE: !Ref Dev
+          DEMO_TABLE: !Ref JudgeBundles
       Policies:
         - Statement:
             - Effect: Allow
               Action: ['dynamodb:GetItem','dynamodb:Scan','dynamodb:PutItem','dynamodb:UpdateItem']
-              Resource: !GetAtt Bundles.Arn
+              Resource: !GetAtt JudgeBundles.Arn
       Events:
         Home:
           Type: HttpApi
@@ -83,7 +61,7 @@ Resources:
       RetentionInDays: 7
 Outputs:
   TableName:
-    Value: !Ref Bundles
+    Value: !Ref JudgeBundles
   FunctionName:
     Value: !Ref Drive
   Board:
