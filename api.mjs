@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readAsset } from "./assets.mjs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
@@ -47,10 +47,7 @@ export async function handler(event) {
           "content-security-policy":
             "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
         },
-        body: await readFile(
-          new URL("./dist/" + name, import.meta.url),
-          "utf8",
-        ),
+        body: await readAsset(name),
       };
     }
     const key = event.headers?.authorization?.match(/^Bearer (.+)$/)?.[1];

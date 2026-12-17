@@ -1,18 +1,34 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
+Description: Blanket Run campus winter drive - public web UI with private role codes.
 Parameters:
   Desk:
     Type: String
     NoEcho: true
     MinLength: 24
+    MaxLength: 64
+    AllowedPattern: '[A-Za-z0-9]{24,64}'
   Mira:
     Type: String
     NoEcho: true
     MinLength: 24
+    MaxLength: 64
+    AllowedPattern: '[A-Za-z0-9]{24,64}'
   Dev:
     Type: String
     NoEcho: true
     MinLength: 24
+    MaxLength: 64
+    AllowedPattern: '[A-Za-z0-9]{24,64}'
+Rules:
+  DistinctCodes:
+    Assertions:
+      - Assert: !Not [!Equals [!Ref Desk, !Ref Mira]]
+        AssertDescription: Desk and Mira must differ
+      - Assert: !Not [!Equals [!Ref Desk, !Ref Dev]]
+        AssertDescription: Desk and Dev must differ
+      - Assert: !Not [!Equals [!Ref Mira, !Ref Dev]]
+        AssertDescription: Mira and Dev must differ
 Resources:
   Bundles:
     Type: AWS::DynamoDB::Table
@@ -32,7 +48,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .stage/
-      Runtime: nodejs22.x
+      Runtime: nodejs24.x
       Handler: api.handler
       Timeout: 8
       MemorySize: 256
@@ -60,6 +76,15 @@ Resources:
             ApiId: !Ref Gateway
             Path: /{proxy+}
             Method: ANY
+  DriveLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${Drive}'
+      RetentionInDays: 7
 Outputs:
+  TableName:
+    Value: !Ref Bundles
+  FunctionName:
+    Value: !Ref Drive
   Board:
     Value: !Sub 'https://${Gateway}.execute-api.${AWS::Region}.${AWS::URLSuffix}/'

@@ -1,0 +1,57 @@
+import { test, after } from "node:test";
+import { readFile, writeFile, rm, readdir } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { local } from "./local.mjs";
+const yaml = await readFile("dist/BlanketRun-Mumbai.yaml", "utf8");
+const code = yaml
+  .split("InlineCode: |\n")[1]
+  .split("\n      Runtime:")[0]
+  .replace(/^        /gm, "");
+await writeFile("dist/index.cjs", code);
+const { server } = await local(true);
+after(async () => {
+  server.close();
+  await rm("dist/index.cjs", { force: true });
+});
+const { handler } = await import("./dist/index.cjs");
+const request = (rawPath, key, body) =>
+  handler({
+    rawPath,
+    headers: { authorization: "Bearer " + key },
+    body: JSON.stringify(body),
+    requestContext: { http: { method: body ? "POST" : "GET" } },
+  });
+test("the embedded Lambda serves every production asset byte-for-byte", async () => {
+  for (const file of [
+    "index.html",
+    ...(await readdir("dist/assets")).map((x) => "assets/" + x),
+  ]) {
+    const result = await request(file === "index.html" ? "/" : "/" + file);
+    assert.equal(result.statusCode, 200);
+    assert.equal(result.body, await readFile("dist/" + file, "utf8"));
+  }
+  assert.equal((await request("/assets/missing.js")).statusCode, 404);
+  assert.equal((await request("/api", "invalid")).statusCode, 401);
+});
+test("embedded handler: claim race, ownership, delivery and readback", async () => {
+  const added = await request("/api", "desk", {
+    action: "create",
+    pickup: "Library steps",
+    qty: 12,
+    shelter: 1,
+  });
+  assert.equal(added.statusCode, 201);
+  const { id } = JSON.parse(added.body);
+  const send = (key, action) => request("/api", key, { id, action });
+  const keys = ["mira", "dev"];
+  const results = await Promise.all(keys.map((key) => send(key, "claim")));
+  assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409]);
+  const i = results.findIndex((r) => r.statusCode === 200);
+  assert.equal((await send(keys[1 - i], "collect")).statusCode, 409);
+  for (const step of ["collect", "deliver"])
+    assert.equal((await send(keys[i], step)).statusCode, 200);
+  assert.equal(
+    JSON.parse((await request("/api", "desk")).body).items[0].state,
+    "Delivered",
+  );
+});
