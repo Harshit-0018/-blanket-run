@@ -147,6 +147,36 @@ function view(item, actor, now) {
   if (actor === people[0] && b.state === "In transit") b.pin = pin;
   return b;
 }
+// Older holds have no nonce. Match their exact timestamp only while the
+// nonce is absent. Every new claim gets a unique identity, even in the same ms.
+async function release({ id, reservation, claimed }, actor, time) {
+  const legacy = reservation === undefined;
+  if (legacy ? !Number.isSafeInteger(claimed) : typeof reservation !== "string")
+    return error(409, "Reservation changed. Check the board.");
+  const result = await db.send(
+    new UpdateCommand({
+      TableName: table,
+      Key: { id },
+      ConditionExpression:
+        "#s = :held AND volunteer = :actor AND claimed > :cutoff AND " +
+        (legacy
+          ? "attribute_not_exists(reservation) AND claimed = :identity"
+          : "reservation = :identity"),
+      UpdateExpression:
+        "SET #s = :ready REMOVE volunteer, claimed, reservation",
+      ExpressionAttributeNames: { "#s": "state" },
+      ExpressionAttributeValues: {
+        ":held": "Claimed",
+        ":ready": "Ready",
+        ":actor": actor,
+        ":cutoff": time - hold,
+        ":identity": legacy ? claimed : reservation,
+      },
+      ReturnValues: "ALL_NEW",
+    }),
+  );
+  return reply(200, view(result.Attributes, actor, time));
+}
 async function transition(id, action, actor, time, pin, trial) {
   const claim = action === "claim",
     collect = action === "collect";
@@ -161,13 +191,15 @@ async function transition(id, action, actor, time, pin, trial) {
   if (claim || collect) values[":cutoff"] = time - hold;
   if (claim) {
     condition = "(#s = :from OR (#s = :to AND claimed <= :cutoff))";
+    update += ", reservation = :nonce";
+    values[":nonce"] = randomUUID();
     if (trial) {
       condition += " AND trial = :trial";
       values[":trial"] = trial;
     }
   } else if (collect) {
     condition += " AND claimed > :cutoff";
-    update += ", handoffCode = :pin";
+    update += ", handoffCode = :pin REMOVE reservation";
     values[":pin"] = String(randomInt(10000000)).padStart(7, "0");
   } else {
     condition += " AND handoffCode = :pin";
@@ -286,7 +318,7 @@ export async function handler(event) {
         : error(403, "Coordinator only");
     if (actor === people[0]) return error(403, "Volunteer only");
     if (
-      !["claim", "collect", "deliver"].includes(action) ||
+      !["claim", "release", "collect", "deliver"].includes(action) ||
       typeof id !== "string" ||
       !id ||
       id === trialId
@@ -298,6 +330,7 @@ export async function handler(event) {
     )
       return error(400, "Enter the seven-digit handover code.");
     try {
+      if (action === "release") return await release(input, actor, time);
       return reply(
         200,
         view(await transition(id, action, actor, time, input.pin), actor, time),
@@ -308,7 +341,7 @@ export async function handler(event) {
         409,
         action === "deliver"
           ? "Check the handover code, owner and delivery status."
-          : action === "collect"
+          : action === "collect" || action === "release"
             ? "Reservation expired or changed. Check the board."
             : "Already claimed or updated. Check the board for another pickup.",
       );

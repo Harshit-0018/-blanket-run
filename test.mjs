@@ -171,3 +171,62 @@ test("competing desks cannot silently exceed the remaining request", async () =>
     201,
   );
 });
+
+async function holdFixture() {
+  const { id } = JSON.parse(
+    (await call("desk", { ...bundle, qty: 1, shelter: 1 })).body,
+  );
+  const act = (action, key = "mira", fields = {}) =>
+    call(key, { action, id, ...fields });
+  const first = JSON.parse((await act("claim")).body);
+  assert.ok(first.reservation);
+  return {
+    act,
+    release: (key) =>
+      act("release", key, {
+        reservation: first.reservation,
+        claimed: first.claimed,
+      }),
+    read: async () =>
+      JSON.parse((await call("desk")).body).items.find((x) => x.id === id),
+  };
+}
+test("release is owner-only and frees a pickup for Dev", async () => {
+  const { act, release, read } = await holdFixture();
+  assert.equal((await release("dev")).statusCode, 409);
+  assert.equal((await release()).statusCode, 200);
+  const b = await read();
+  assert.equal(b.state, "Ready");
+  for (const k of ["claimed", "volunteer", "reservation"]) assert.ok(!(k in b));
+  assert.equal((await act("claim", "dev")).statusCode, 200);
+});
+test("same millisecond reclaim rejects stale release and collection ends release rights", async (t) => {
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const { act, release, read } = await holdFixture();
+  await release();
+  await act("claim");
+  assert.equal((await release()).statusCode, 409);
+  const b = await read();
+  assert.equal(b.volunteer, "Mira");
+  await act("collect");
+  assert.equal(
+    (await act("release", "mira", { reservation: b.reservation })).statusCode,
+    409,
+  );
+});
+test("expired reservation cannot be released", async (t) => {
+  const { release } = await holdFixture();
+  const later = Date.now() + 900000;
+  t.mock.method(Date, "now", () => later);
+  assert.equal((await release()).statusCode, 409);
+});
+test("release and collection have a single winner", async () => {
+  const { act, release, read } = await holdFixture();
+  const [r, c] = await Promise.all([release(), act("collect")]);
+  assert.deepEqual([r.statusCode, c.statusCode].sort(), [200, 409]);
+  assert.equal(
+    (await read()).state,
+    r.statusCode === 200 ? "Ready" : "In transit",
+  );
+});

@@ -814,3 +814,12 @@ dialog fieldset {
     line-height: 1.65;
   }
 }
+
+.card .release {
+  background: transparent;
+  color: #864319;
+  border: 1px solid #dbb999;
+  margin-top: .65rem;
+  min-height: 44px;
+}
+.card .release:hover { background: #fff5e9; }

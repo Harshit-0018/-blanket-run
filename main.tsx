@@ -41,6 +41,7 @@ export type Bundle = {
   pin?: string;
   created: number;
   claimed?: number;
+  reservation?: string;
   collected?: number;
   delivered?: number;
 };
@@ -147,6 +148,10 @@ function App() {
           headers: { authorization: "Bearer " + code },
         }).then((r) => r.json());
         if (fresh.items && seq.current === n) {
+          if (body && "action" in body && body.action === "release") {
+            T("All");
+            setQuery("");
+          }
           accept(fresh);
           if (
             body &&
@@ -187,7 +192,7 @@ function App() {
         pending.current = null;
         setRetry(false);
         O(false);
-        if (admin) {
+        if (admin || outcome.state === "Ready") {
           T("All");
           setQuery("");
         } else if (tab === "Ready") T("Mine");
@@ -198,7 +203,9 @@ function App() {
           consume.current = null;
         } else setPage("Board");
         const feedback: Record<string, string> = {
-          Ready: "Listed at " + outcome.pickup + ".",
+          Ready: !admin
+            ? "Reservation released. Another volunteer can collect it."
+            : "Listed at " + outcome.pickup + ".",
           Claimed: "Reserved for you. Confirm pickup within 15 minutes.",
           "In transit":
             "Pickup confirmed. Ask the shelter for the handover code.",
@@ -844,6 +851,24 @@ function App() {
                                 )}
                               </div>
                             )}
+                            {next?.[0] === "collect" &&
+                              !admin &&
+                              secs !== 0 && (
+                                <button
+                                  className="release"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    sync({
+                                      action: "release",
+                                      id: b.id,
+                                      reservation: b.reservation,
+                                      claimed: b.claimed,
+                                    })
+                                  }
+                                >
+                                  Release reservation
+                                </button>
+                              )}
                             {b.expired && (
                               <div className="hold">
                                 Previous hold expired. Available again.
