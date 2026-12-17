@@ -55,5 +55,42 @@ with sync_playwright() as pw:
     c.locator('[name=qty]').fill("28")
     assert c.locator("select").input_value()=="2"
     c.get_by_label("Close").click()
-    print("Desktop and mobile workflow passed")
+    def tab(page,name):
+        page.get_by_role("button",name=name,exact=True).click()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for client in [a,c]:
+        tab(client,"Impact")
+        client.get_by_text("10%",exact=True).wait_for()
+        tab(client,"Map")
+        client.get_by_label("Route status").select_option("Delivered")
+        client.get_by_role("button",name="Library steps",exact=True).click()
+        client.get_by_text("Library steps → Riverbend Shelter").wait_for()
+        tab(client,"Cold wave")
+        client.get_by_text("Start cold wave").click()
+        client.get_by_text("Add donation").click()
+        client.get_by_text("Riverbend receives 38 of 38 under priority dispatch versus 32",exact=False).wait_for()
+        client.get_by_role("slider").press("End")
+        client.get_by_text("14 left in reserve",exact=False).wait_for()
+        client.get_by_text("Dispatch volunteers").click()
+        assert client.get_by_text("Confirm arrivals").is_disabled()
+        client.get_by_text("Dev first").click()
+        client.get_by_text("Confirm arrivals").click()
+        client.get_by_text("The shelters confirm receipt").wait_for()
+        client.get_by_role("button",name="Reset").click()
+        client.get_by_text("A routine evening").wait_for()
+    assert not a.get_by_role("button",name="Plan",exact=True).count()
+    tab(c,"Plan")
+    c.locator(".urgency select").nth(1).select_option("2")
+    c.get_by_text("Riverbend Shelter first",exact=False).wait_for()
+    c.get_by_role("button",name="Review").first.click()
+    assert c.locator("dialog select").input_value()=="1"
+    assert c.locator("dialog input[name=qty]").input_value()=="15"
+    c.get_by_text("List bundle").click()
+    c.get_by_text("Board updated.",exact=False).wait_for()
+    assert c.locator(".pair input").first.input_value()=="21"
+    tab(c,"Board")
+    c.get_by_label("Refresh").click()
+    c.locator("article .card").nth(1).wait_for()
+    assert c.locator("article .card").count()==2
+    print("Desktop and mobile workflows passed, including isolated drill, map, coverage and listing from Plan")
     browser.close()

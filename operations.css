@@ -1,0 +1,271 @@
+.ops {
+  padding-top: 26px;
+}
+.opTitle {
+  padding: 26px 32px;
+  margin-bottom: 20px;
+  border-radius: 18px;
+  background: linear-gradient(105deg, #123f34, #275e53);
+  color: #fff9e9;
+}
+.opTitle h1 {
+  font-size: clamp(32px, 4vw, 48px);
+}
+.opTitle label {
+  font-size: 11px;
+  letter-spacing: 1.6px;
+  color: #ffda9d;
+}
+.opTitle p {
+  color: #edf4e7;
+}
+.opGrid {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 1.65fr 1fr;
+  align-items: start;
+}
+.opGrid.reverse {
+  grid-template-columns: 1fr 1.65fr;
+}
+.opGrid:has(.steps) {
+  grid-template-columns: 1fr 1.3fr;
+}
+.opGrid .panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.opGrid h2 + select,
+.opGrid p + button,
+.opGrid p + label {
+  margin-top: 16px;
+}
+.campus svg {
+  width: 100%;
+  display: block;
+  border-radius: 13px;
+}
+.campus text {
+  text-anchor: middle;
+  font: bold 16px system-ui;
+}
+.campus g[role] {
+  cursor: pointer;
+}
+.campus g[role]:focus circle {
+  stroke: #001b14;
+  stroke-width: 5px;
+}
+.mapKey,
+.pins,
+.trip,
+.pair,
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.mapKey {
+  font-size: 13px;
+}
+.mapKey b + b {
+  color: #934121;
+}
+.pins button {
+  padding: 8px;
+  font-size: 12px;
+}
+.pins button[aria-pressed="true"] {
+  color: white;
+  background: #155742;
+}
+.numbers {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 12px;
+  margin: 16px 0;
+}
+.numbers > div {
+  padding: 16px;
+  border-radius: 12px;
+  background: white;
+  border: 1px solid #dae5da;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.numbers strong {
+  font-size: clamp(21px, 2.4vw, 32px);
+  letter-spacing: -1px;
+}
+.panel .numbers > div {
+  padding: 10px;
+  background: #f6f7ef;
+  border: 0;
+}
+.panel .numbers strong {
+  font-size: 22px;
+}
+.controls label,
+.opGrid label {
+  display: block;
+  margin-top: 15px;
+}
+.pair {
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.pair label {
+  min-width: 0;
+}
+.ops select {
+  font-size: 15px;
+  max-width: 100%;
+}
+.insight {
+  padding: 13px 16px;
+  background: #fff3dc;
+  color: #71430b;
+  border-radius: 10px;
+  margin: 13px 0;
+  font-size: 14px;
+}
+.trip {
+  border-top: 1px solid #dde4de;
+  padding-top: 14px;
+}
+.trip small {
+  display: block;
+}
+.trip button {
+  margin-left: auto;
+}
+.trip svg {
+  width: 18px;
+}
+.loads {
+  max-height: 340px;
+  overflow: auto;
+}
+.coverage {
+  margin-top: 26px;
+  margin-bottom: 20px;
+}
+.steps i {
+  flex: 1;
+  height: 6px;
+  border-radius: 9px;
+  background: #eaece7;
+}
+.steps i.active {
+  background: #287659;
+}
+.ops input[type="range"] {
+  accent-color: #16634c;
+  padding: 0;
+}
+@media (max-width: 1080px) {
+  header .wrap {
+    flex-wrap: wrap;
+    padding: 10px 0;
+  }
+  header nav {
+    order: 3;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  header nav button {
+    flex: 1;
+    padding: 8px;
+  }
+  .opGrid,
+  .opGrid.reverse,
+  .opGrid:has(.steps) {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .ops {
+    padding-top: 14px;
+  }
+  .opTitle {
+    padding: 20px;
+  }
+  .ops > .numbers {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+  .panel .numbers {
+    gap: 4px;
+  }
+  .panel .numbers > div {
+    padding: 8px;
+  }
+  .numbers small {
+    font-size: 11px;
+  }
+  .panel .numbers strong {
+    font-size: 17px;
+  }
+  .opGrid {
+    gap: 0;
+  }
+  .campus svg {
+    min-width: 460px;
+  }
+  .campus {
+    overflow-x: auto;
+  }
+  .mapKey,
+  .pins {
+    gap: 5px;
+  }
+  .campus > small {
+    display: block;
+  }
+  .opGrid .row {
+    flex-wrap: wrap;
+  }
+  header nav button {
+    padding: 6px 8px;
+  }
+}
+.trade {
+  margin: 18px 0;
+  width: 100%;
+  font-size: 14px;
+  border-collapse: collapse;
+}
+.trade td,
+.trade th {
+  padding: 5px 0;
+  border-bottom: 1px solid #eee;
+  text-align: right;
+}
+.trade td:first-child,
+.trade th:first-child,
+.trade caption {
+  text-align: left;
+}
+.trade caption {
+  color: #597068;
+  margin-bottom: 7px;
+}
+@media (max-width: 650px) {
+  .campus svg {
+    min-width: 0;
+  }
+  .campus text {
+    font-size: 17px;
+  }
+  .opGrid .panel {
+    padding: 14px;
+  }
+  .ops select {
+    font-size: 16px;
+  }
+}

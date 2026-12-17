@@ -13,7 +13,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "start": "npm run build && node local.mjs",
-    "test": "node --test test.mjs",
+    "test": "node --test test.mjs relief.test.mjs",
     "console": "npm run build && node console-build.mjs && node --test console-test.mjs"
   },
   "devDependencies": {

@@ -2,13 +2,27 @@
 
 **One pickup, one volunteer, one confirmed handoff.** A campus winter drive built by [Harshit Singh](https://github.com/Harshit-0018) for Winter Hacks 2026.
 
-[Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
+[V3 field guide](docs/field-guide.md) · [Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
 
 Two volunteers see the same stack of blankets at the library. Both tap **Claim pickup** before either screen refreshes. Who should leave for the library? Blanket Run lets the database decide in a single write, then keeps the collection desk informed until the blankets reach a shelter.
 
 ![Coordinator dashboard showing 70 blankets listed, 24 delivered and one open pickup at Library steps](docs/images/board.png)
 
 *Local demonstration with fictional records. Of the 70 blankets listed, 24 have been delivered. The desk can see that another 50 are still needed to cover the three requests.*
+
+## When 48 blankets must cover 76 requests
+
+Riverbend has opened an emergency hall. Serving the shelters in directory order leaves it six blankets short. In **Cold wave**, switch from a routine evening to a sudden demand surge, add the donation and see who has to wait.
+
+![Cold wave simulation comparing the two dispatch policies with the same supply](docs/images/cold-wave.png)
+
+Both policies allocate 48 blankets. Priority dispatch covers all 38 requested by Riverbend, while Cedar House receives none in this round. The exercise uses isolated fictional records. It never creates real assignments.
+
+| Try it | What to look for |
+| --- | --- |
+| [Plan](docs/field-guide.md#one-donation-several-trips) | Choose urgency and carrying capacity. Review and list one proposed load at a time. |
+| [Map](docs/field-guide.md#from-a-list-to-a-route) | Select a shelter to see its assignments, owners and estimated distances. |
+| [Impact](docs/field-guide.md#who-received-blankets) | Check confirmed coverage by shelter. A surplus at one location cannot conceal a shortfall elsewhere. |
 
 ## Try the race
 
@@ -101,12 +115,13 @@ Expiry needs no background job. Reads show an expired hold as available and the 
 | Local check | Result | Reproduce |
 | --- | --- | --- |
 | [Backend](test.mjs) | 6 passed, including expiry, access control and rejected handovers | `npm test` |
+| [Planning and impact](relief.test.mjs) | 3 passed, including 72 stock, demand and capacity combinations, ranking and capped coverage | `npm test` |
 | [Packaged Lambda](console-test.mjs) | 2 passed, covering asset integrity and the delivery workflow | `npm run console` |
-| [Browser walkthrough](browser_test.py) | Desktop and mobile flow passed, including the stale-claim conflict and shelter selection | `python browser_test.py` |
+| [Browser walkthrough](browser_test.py) | Desktop and mobile flow passed, including claim conflict, handoff, planner, map, impact and isolated drill | `python browser_test.py` |
 
 The concurrency tests submitted **2, 10 and 100** attempts against a fresh bundle in each run. They observed **1 winner** and **1, 9 and 99 conflicts**, respectively. These tests check correctness against Dynalite. They do not measure AWS throughput.
 
-For browser tests, install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Start a fresh local drive in one terminal and run the test in another. It creates one fictional delivery.
+For browser tests, install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Start a fresh local drive in one terminal and run the test in another. It creates one fictional delivery and one new pickup from Plan.
 
 ## Scope and trade-offs
 
