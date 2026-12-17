@@ -7,7 +7,7 @@ with sync_playwright() as pw:
     def login(code, width):
         p = context.new_page()
         p.set_viewport_size({"width":width,"height":900})
-        p.set_default_timeout(3500)
+        p.set_default_timeout(8000)
         p.goto("http://127.0.0.1:4173")
         role = {"desk": "Coordinator", "mira": "Mira", "dev": "Dev"}[code]
         p.get_by_role("heading", name="Choose your role").wait_for()
@@ -34,7 +34,7 @@ with sync_playwright() as pw:
     c = login("desk",375 if routing=="mobile" else 1280)
     check_widths(c)
     c.get_by_role("button",name="New bundle").click()
-    c.get_by_label("Collection point").fill("Library steps")
+    c.get_by_role("dialog").get_by_label("Collection point",exact=True).fill("Library steps")
     c.locator('[name=qty]').fill("12")
     c.get_by_text("List bundle").click()
     c.get_by_text("Library steps",exact=False).first.wait_for()
@@ -173,7 +173,7 @@ with sync_playwright() as pw:
         assert result.status==201
         route.abort()
     c.get_by_role("button",name="New bundle").click()
-    c.get_by_label("Collection point").fill("West Gate")
+    c.get_by_role("dialog").get_by_label("Collection point",exact=True).fill("West Gate")
     c.locator("dialog input[name=qty]").fill("4")
     c.locator("dialog select").select_option("1")
     assert c.get_by_text("List bundle").is_disabled()

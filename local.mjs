@@ -19,8 +19,14 @@ export async function local(memory = false) {
     await new DynamoDBClient().send(
       new CreateTableCommand({
         TableName: "Sessions",
-        AttributeDefinitions: [{ AttributeName: "workspace", AttributeType: "S" }, { AttributeName: "id", AttributeType: "S" }],
+        AttributeDefinitions: [{ AttributeName:"holdQueue", AttributeType:"S" }, { AttributeName:"claimed", AttributeType:"N" }, { AttributeName: "workspace", AttributeType: "S" }, { AttributeName: "id", AttributeType: "S" }],
         KeySchema: [{ AttributeName: "workspace", KeyType: "HASH" }, { AttributeName: "id", KeyType: "RANGE" }],
+        GlobalSecondaryIndexes: [{
+          IndexName:"DueHolds",
+          KeySchema:[{AttributeName:"holdQueue",KeyType:"HASH"},{AttributeName:"claimed",KeyType:"RANGE"}],
+          Projection:{ProjectionType:"INCLUDE",NonKeyAttributes:["reservation","volunteer","expiresAt"]},
+          ProvisionedThroughput:{ReadCapacityUnits:5,WriteCapacityUnits:5},
+        }],
         ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 },
       }),
     );

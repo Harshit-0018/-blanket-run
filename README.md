@@ -147,12 +147,12 @@ A second desk can change demand while the first is reviewing it. The API checks 
 
 ## Test evidence
 
-[Live AWS results](#verified-aws-walkthrough) · **32 automated checks passed locally**. The updated browser walkthrough awaits verification.
+[Live AWS results](#verified-aws-walkthrough) · **33 automated checks passed locally**. The updated browser walkthrough awaits verification.
 
 | Local check | Result | Reproduce |
 | --- | --- | --- |
 | [Backend](test.mjs) | 13 passed, including passwordless role selection, reservation release, hold expiry, rejected handovers, duplicate retries and competing listings | `npm test` |
-| [Workspaces](session.test.mjs) | 6 passed, covering the forecast fallback, isolation, sample workflows, expiry and tab sharing | `npm test` |
+| [Workspaces](session.test.mjs) | 7 passed, covering scheduled recovery, the forecast fallback, isolation, sample workflows, expiry and tab sharing | `npm test` |
 | [Routing](routing.test.mjs) | 7 passed, covering capacity contention, competing delivery, acknowledgment, code rotation and legacy records | `npm test` |
 | [Planning and impact](relief.test.mjs) | 4 passed, including 72 stock, demand and capacity combinations, ranking and capped coverage | `npm test` |
 | [Packaged Lambda](console-test.mjs) | 2 passed, covering asset integrity and the delivery workflow | `npm run console` |

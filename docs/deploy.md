@@ -23,3 +23,9 @@ Open the Board output and repeat the walkthrough. Inspect the matching table ite
 - Create one fictional bundle and use two volunteer sessions to claim it. Verify one owner in the DynamoDB table. The trial panel uses a separate row named `demo-race`.
 - Confirm pickup. Retrieve the seven digits privately from the desk. Check that a wrong code fails, then use the right one and refresh. The delivered item should have a delivery timestamp and no `handoffCode`.
 - In CloudWatch, find the invocation for the stack's FunctionName. Record the public UI and the delivered item only. Hide identifiers, role codes and Lambda configuration.
+
+## Monitor the demo
+
+The CloudFormation package provisions a sparse DueHolds index and a five-minute EventBridge schedule. Claim expiry remains enforced at 15 minutes independently of that schedule. A sweep can reopen up to 25 overdue pickups per invocation and checks the original owner, claim time and reservation ID. Local runs use read-time expiry and exercise the sweep in tests.
+
+The DashboardName output identifies the CloudWatch dashboard. Metrics aggregate all judging sessions and exclude isolated test races. MissedPickups counts holds reopened by the sweep, so it excludes pickups reclaimed beforehand. The alarm publishes on entering ALARM state. The MissedPickupTopicArn output is an SNS topic with no automatic recipients. Add and confirm a subscription only if you want notifications. Review ongoing scheduling, metrics, alarm, dashboard, index and notification charges before deploying. Delete the demo stack only after saving any records you need.

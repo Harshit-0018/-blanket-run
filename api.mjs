@@ -73,7 +73,7 @@ async function openWorkspace(mode) {
     items.push(
       { pickup: "Library steps", shelter: 2, qty: 12, state: "Ready", created: ago(2) },
       { pickup: "Student Centre", shelter: 0, qty: 16, state: "Claimed",
-        volunteer: "Mira", created: ago(12), claimed: ago(4), reservation: randomUUID() },
+        volunteer: "Mira", created: ago(12), claimed: ago(4), holdQueue: "active", reservation: randomUUID() },
       { pickup: "West Gate", shelter: 1, qty: 18, state: "In transit",
         volunteer: "Dev", created: ago(30), claimed: ago(24), collected: ago(20),
         handoffCode: String(randomInt(10000000)).padStart(7, "0") },
@@ -81,7 +81,6 @@ async function openWorkspace(mode) {
         volunteer: "Mira", created: ago(88), claimed: ago(80), collected: ago(74),
         delivered: ago(52) },
     );
-    // Riverbend has 24 delivered and room for 6. An incoming load needs review.
   }
   const writes = items.map(item => ({
     Put: { TableName: table, Item: { id: randomUUID(), ...item, ...scope },
@@ -306,7 +305,7 @@ async function listBundle(
   }
 }
 function view(item, actor, now) {
-  const { workspace, expiresAt, handoffCode: pin, slot, requestId, ...b } = item;
+  const { workspace, expiresAt, holdQueue, handoffCode: pin, slot, requestId, ...b } = item;
   if (b.state === "Claimed") {
     if (b.claimed + hold <= now) {
       b.state = "Ready";
@@ -340,7 +339,7 @@ async function release(workspace, { id }, actor, time, match) {
         "#s = :held AND volunteer = :actor AND claimed > :cutoff AND " +
         match.condition,
       UpdateExpression:
-        "SET #s = :ready REMOVE volunteer, claimed, reservation",
+        "SET #s = :ready REMOVE volunteer, claimed, reservation, holdQueue",
       ExpressionAttributeNames: { "#s": "state" },
       ExpressionAttributeValues: {
         ":held": "Claimed",
@@ -370,6 +369,10 @@ async function transition(workspace, id, action, actor, time, pin, trial, routeI
     condition = "(#s = :from OR (#s = :to AND claimed <= :cutoff))";
     update += ", reservation = :nonce";
     values[":nonce"] = randomUUID();
+    if (!trial) {
+      update += ", holdQueue = :queue REMOVE expired, #prev";
+      values[":queue"] = "active";
+    }
     if (trial) {
       condition += " AND trial = :trial";
       values[":trial"] = trial;
@@ -377,7 +380,7 @@ async function transition(workspace, id, action, actor, time, pin, trial, routeI
   } else if (collect) {
     condition += " AND claimed > :cutoff AND " + match.condition;
     values[":identity"] = match.identity;
-    update += ", handoffCode = :pin REMOVE reservation";
+    update += ", handoffCode = :pin REMOVE reservation, holdQueue";
     values[":pin"] = String(randomInt(10000000)).padStart(7, "0");
   } else {
     condition += " AND handoffCode = :pin";
@@ -396,6 +399,7 @@ async function transition(workspace, id, action, actor, time, pin, trial, routeI
       UpdateExpression: update,
       ExpressionAttributeNames: {
         "#s": "state",
+        ...(claim && !trial ? { "#prev": "previous" } : {}),
         "#t": claim ? "claimed" : collect ? "collected" : "delivered",
       },
       ExpressionAttributeValues: values,
@@ -470,7 +474,61 @@ async function forecast(now) {
   }
 }
 
+// The sparse index contains active reservations only. A stale index entry must
+// still match the original nonce, time and owner at the instant of the write.
+async function sweep(now) {
+  const due = await db.send(new QueryCommand({
+    TableName: table, IndexName: "DueHolds", Limit: 25,
+    KeyConditionExpression: "holdQueue = :q AND claimed <= :cutoff",
+    ExpressionAttributeValues: {":q":"active", ":cutoff": now - hold},
+  }));
+  let reopened = 0;
+  await Promise.all(due.Items.map(async row => {
+    try {
+      await db.send(new UpdateCommand({
+        TableName: table, Key: { workspace:row.workspace, id:row.id },
+        ConditionExpression: "#s = :claimed AND reservation = :nonce AND claimed = :at AND volunteer = :owner",
+        UpdateExpression: "SET #s = :ready, #prev = :owner, expired = :end REMOVE volunteer, reservation, holdQueue",
+        ExpressionAttributeNames: {"#s":"state", "#prev":"previous"},
+        ExpressionAttributeValues: {":nonce":row.reservation, ":at":row.claimed, ":owner":row.volunteer,
+          ":claimed":"Claimed", ":ready":"Ready", ":end":row.claimed + hold},
+      }));
+      if (row.expiresAt * 1000 > now) reopened++;
+    } catch (e) {
+      if (e.name !== "ConditionalCheckFailedException") throw e;
+    }
+  }));
+  if (reopened) metric("MissedPickups",reopened);
+  return {reopened};
+}
+
+function metric(name, value = 1) {
+  if (localOnly) return;
+  console.log(JSON.stringify({
+    _aws: {Timestamp:Date.now(),CloudWatchMetrics:[{
+      Namespace:"BlanketRun",Dimensions:[["DriveFunction"]],Metrics:[{Name:name,Unit:"Count"}],
+    }]},
+    DriveFunction:process.env.AWS_LAMBDA_FUNCTION_NAME, [name]:value,
+  }));
+}
+
 export async function handler(event) {
+  if (!event.requestContext && event.task === "check-holds") return sweep(Date.now());
+  const result = await serve(event);
+  if (event.rawPath === "/api" && event.requestContext.http.method === "POST") {
+    let action;
+    try { action = JSON.parse(event.body)?.action; } catch { return result; }
+    if (action === "claim" && result.statusCode === 409) metric("ClaimConflicts");
+    if (result.statusCode === 200) {
+      if (action === "claim") metric("PickupsClaimed");
+      if (action === "deliver") metric("Deliveries");
+      if (action === "reroute") metric("Reroutes");
+    }
+  }
+  return result;
+}
+
+async function serve(event) {
   const path = event.rawPath,
     method = event.requestContext.http.method;
   try {

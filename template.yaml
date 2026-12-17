@@ -25,10 +25,20 @@ Resources:
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - {AttributeName: workspace, AttributeType: S}
+        - {AttributeName: holdQueue, AttributeType: S}
+        - {AttributeName: claimed, AttributeType: N}
         - {AttributeName: id, AttributeType: S}
       KeySchema:
         - {AttributeName: workspace, KeyType: HASH}
         - {AttributeName: id, KeyType: RANGE}
+      GlobalSecondaryIndexes:
+        - IndexName: DueHolds
+          KeySchema:
+            - {AttributeName: holdQueue, KeyType: HASH}
+            - {AttributeName: claimed, KeyType: RANGE}
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [reservation, volunteer, expiresAt]
       TimeToLiveSpecification:
         AttributeName: expiresAt
         Enabled: true
@@ -54,7 +64,15 @@ Resources:
             - Effect: Allow
               Action: ['dynamodb:GetItem','dynamodb:Query','dynamodb:PutItem','dynamodb:UpdateItem']
               Resource: !GetAtt Sessions.Arn
+            - Effect: Allow
+              Action: 'dynamodb:Query'
+              Resource: !Sub '${Sessions.Arn}/index/DueHolds'
       Events:
+        CheckHolds:
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+            Input: '{"task":"check-holds"}'
         Home:
           Type: HttpApi
           Properties:
@@ -72,7 +90,47 @@ Resources:
     Properties:
       LogGroupName: !Sub '/aws/lambda/${Drive}'
       RetentionInDays: 7
+  MissedPickupTopic:
+    Type: AWS::SNS::Topic
+  MissedPickupAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: A volunteer hold expired. Check the drive for a pickup needing a new owner.
+      Namespace: BlanketRun
+      MetricName: MissedPickups
+      Dimensions:
+        - {Name: DriveFunction, Value: !Ref Drive}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref MissedPickupTopic]
+  OperationsDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub '${AWS::StackName}-operations'
+      DashboardBody: !Sub |
+        {"widgets":[
+          {"type":"metric","x":0,"y":0,"width":24,"height":7,"properties":{
+            "title":"Shared demo activity across all workspaces (excludes test races)",
+            "region":"${AWS::Region}","stat":"Sum","period":300,"metrics":[
+              ["BlanketRun","PickupsClaimed","DriveFunction","${Drive}"],
+              [".","ClaimConflicts",".","."],[".","MissedPickups",".","."],
+              [".","Reroutes",".","."],[".","Deliveries",".","."]]}},
+          {"type":"metric","x":0,"y":7,"width":12,"height":6,"properties":{
+            "title":"API latency (p95 ms)","region":"${AWS::Region}","stat":"p95","period":300,
+            "metrics":[["AWS/ApiGateway","Latency","ApiId","${Gateway}"]]}},
+          {"type":"metric","x":12,"y":7,"width":12,"height":6,"properties":{
+            "title":"Lambda errors and throttles","region":"${AWS::Region}","stat":"Sum","period":300,
+            "metrics":[["AWS/Lambda","Errors","FunctionName","${Drive}"],[".","Throttles",".","."]]}}
+        ]}
 Outputs:
+  MissedPickupTopicArn:
+    Value: !Ref MissedPickupTopic
+  DashboardName:
+    Value: !Ref OperationsDashboard
   TableName:
     Value: !Ref Sessions
   FunctionName:

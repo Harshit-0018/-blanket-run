@@ -119,3 +119,24 @@ test("forecast uses IST night hours, caches, and fails without invented temperat
   clock.mock.mockImplementation(()=>now+16*60000);
   await read(503);
 });
+
+test("scheduled expiry is idempotent and skips collections and newer claims",async t=>{
+  const start=Date.now();
+  const clock=t.mock.method(Date,"now",()=>start);
+  const {workspace}=await open();
+  const [ready,held]= (await board(workspace)).items;
+  await send(workspace,"mira",{action:"collect",id:held.id,reservation:held.reservation});
+  await send(workspace,"dev",{action:"claim",id:ready.id});
+  const sweep=()=>handler({task:"check-holds"});
+  clock.mock.mockImplementation(()=>start+900000);
+  await sweep();
+  let [again,trip]=(await board(workspace)).items;
+  assert.equal(again.state,"Ready");
+  assert.equal(again.previous,"Dev");
+  assert.equal(trip.state,"In transit");
+  await send(workspace,"dev",{action:"claim",id:ready.id});
+  await sweep();
+  const latest=(await board(workspace)).items[0];
+  assert.equal(latest.state,"Claimed");
+  assert(!latest.expired && !latest.previous);
+});
