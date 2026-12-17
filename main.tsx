@@ -1,3 +1,18 @@
+import Hills from "./Hills";
+import {
+  Search,
+  Truck,
+  House,
+  History,
+  Box,
+  ChevronDown,
+  X,
+  AlertCircle,
+  HandHeart,
+  UserRound,
+  Clock,
+  ArrowUpRight,
+} from "lucide-react";
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -49,7 +64,7 @@ function App() {
   );
   const suggested = needs.indexOf(Math.max(...needs));
   const done = sum(items.filter((b) => b.state === "Delivered"));
-  async function sync(data?: object, quiet = false) {
+  async function sync(data?: object, quiet = false, code = key) {
     const n = ++seq.current;
     if (!quiet) {
       B(true);
@@ -59,7 +74,7 @@ function App() {
       const res = await fetch("/api", {
         method: body ? "POST" : "GET",
         headers: {
-          authorization: "Bearer " + key,
+          authorization: "Bearer " + code,
           "content-type": "application/json",
         },
         body: JSON.stringify(body),
@@ -70,6 +85,16 @@ function App() {
         sessionStorage.removeItem("drive");
       }
       const json = await res.json();
+      if (res.status === 409) {
+        const fresh = await fetch("/api", {
+          signal: AbortSignal.timeout(8000),
+          headers: { authorization: "Bearer " + code },
+        }).then((r) => r.json());
+        if (fresh.items) {
+          I(fresh.items);
+          setTime(Date.now());
+        }
+      }
       if (!res.ok) throw Error(json.message);
       return json;
     }
@@ -78,13 +103,17 @@ function App() {
         await api(data);
         O(false);
         T("All");
+        setQuery("");
+        setPage("Board");
         M("Board updated.");
       }
       const r = await api();
       if (n === seq.current) {
         A(r.actor);
         I(r.items);
-        sessionStorage.drive = key;
+        sessionStorage.drive = code;
+        K(code);
+        setTime(Date.now());
         if (quiet) M((m) => (m.startsWith("Offline") ? "" : m));
       }
     } catch (e) {
@@ -110,271 +139,508 @@ function App() {
       tab === "All" ||
       (tab === "Mine" ? b.volunteer === actor : b.state === tab),
   );
+  useEffect(() => {
+    if (msg !== "Board updated.") return;
+    const t = setTimeout(() => M(""), 3500);
+    return () => clearTimeout(t);
+  }, [msg]);
+  const [page, setPage] = useState("Board"),
+    [query, setQuery] = useState(""),
+    [time, setTime] = useState(0),
+    [dest, setDest] = useState(0),
+    [qty, setQty] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (open) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [open]);
+  const visible = list.filter((b) =>
+    [b.pickup, homes[b.shelter], b.volunteer, ref(b)]
+      .join(" ")
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
+  );
+  const history = items
+    .flatMap((b) =>
+      (["created", "claimed", "collected", "delivered"] as const).flatMap(
+        (k) => (b[k] ? [{ b, k, at: b[k]! }] : []),
+      ),
+    )
+    .sort((a, b) => b.at - a.at);
+  function ref(b: Bundle) {
+    return "BR-" + b.id.slice(0, 6).toUpperCase();
+  }
+  const total = sum(items);
+  const remaining = needs.reduce((a, b) => a + b, 0);
+  const message = msg && (
+    <div
+      role="status"
+      className={"message " + (msg === "Board updated." ? "success" : "")}
+    >
+      {msg === "Board updated." ? <CheckCircle2 /> : <AlertCircle />}
+      {msg}
+      <button className="icon" aria-label="Dismiss" onClick={() => M("")}>
+        <X />
+      </button>
+    </div>
+  );
+  const shelters = (
+    <section className="panel">
+      <h2>
+        <House />
+        Shelter requests
+      </h2>
+      <p>{remaining} blankets still needed</p>
+      {homes.map((h, i) => {
+        const group = items.filter((b) => b.shelter === i),
+          received = sum(group.filter((b) => b.state === "Delivered"));
+        return (
+          <div className="home" key={h}>
+            <div className="row">
+              <strong>{h}</strong>
+              <small>
+                {sum(group)} / {targets[i]}
+              </small>
+            </div>
+            <div className="track">
+              <div
+                style={{
+                  width: Math.min(100, (100 * sum(group)) / targets[i]) + "%",
+                }}
+              />
+              <div
+                style={{
+                  width: Math.min(100, (100 * received) / targets[i]) + "%",
+                }}
+              />
+            </div>
+            <small>
+              {received} delivered · {needs[i]} needed
+              {sum(group) > targets[i]
+                ? " · " + (sum(group) - targets[i]) + " extra"
+                : ""}
+            </small>
+          </div>
+        );
+      })}
+      <div className="legend">
+        <i />
+        Delivered
+        <i />
+        Assigned, pending
+      </div>
+    </section>
+  );
+  const activity = (all = false) => (
+    <section className="panel">
+      <h2>
+        <History />
+        {all ? "Drive activity" : "Recent activity"}
+      </h2>
+      {!history.length && <p>Bundle updates will appear here.</p>}
+      {history.slice(0, all ? undefined : 3).map(({ b, k, at }) => (
+        <div className="event" key={b.id + k}>
+          <b>
+            {k === "created" ? "Coordinator" : b.volunteer}{" "}
+            {k === "created" ? "listed" : k} {b.qty} blankets
+          </b>
+          <br />
+          <small>
+            {ref(b)} · {fmt(at)}
+          </small>
+          {all && (
+            <div>
+              {b.pickup} → {homes[b.shelter]}
+            </div>
+          )}
+        </div>
+      ))}
+      {!all && history.length > 3 && (
+        <button className="link" onClick={() => setPage("Activity")}>
+          View all activity <ArrowUpRight />
+        </button>
+      )}
+    </section>
+  );
   return (
     <>
       <header>
-        <div>
-          <strong>
-            <Layers /> Blanket Run
+        <div className="wrap">
+          <strong className="brand">
+            <Layers />
+            Blanket Run
           </strong>
-          <small>Campus winter drive</small>
-          {actor && (
-            <button
-              className="plain"
-              onClick={() => {
-                sessionStorage.removeItem("drive");
-                location.reload();
-              }}
-            >
-              {actor} <LogOut size={17} />
-            </button>
-          )}
-        </div>
-      </header>
-      <main>
-        <section className="hero">
-          <div>
-            <label>WINTER RELIEF &nbsp; / &nbsp; CAMPUS 01</label>
-            <h1>
-              {!actor
-                ? "Every blanket accounted for."
-                : admin
-                  ? "Drive overview"
-                  : "Pickup board"}
-            </h1>
-            <p>
-              {!actor
-                ? "Coordinate a pickup, follow its journey and confirm delivery."
-                : done +
-                  " blankets delivered · " +
-                  (sum(items) - done) +
-                  " awaiting delivery"}
-            </p>
-          </div>
-          <div className="quilts" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </div>
-        </section>
-        {msg && (
-          <p role="status" className="message">
-            {msg}
-          </p>
-        )}
-        {!actor ? (
-          <form
-            className="login"
-            onSubmit={(e) => {
-              e.preventDefault();
-              sync();
-            }}
-          >
-            <h2>Join the drive</h2>
-            <label>
-              Drive code
-              <input
-                required
-                type="password"
-                value={key}
-                onChange={(e) => K(e.target.value)}
-              />
-            </label>
-            <button disabled={busy}>
-              Open board <ArrowRight />
-            </button>
-            {["localhost", "127.0.0.1"].includes(location.hostname) && (
-              <p>
-                Local demo codes
-                <br />
-                Coordinator · desk
-                <br />
-                Volunteers · mira or dev
-              </p>
-            )}
-          </form>
-        ) : (
-          <div className="layout">
-            <article>
-              <div className="row">
-                <h2>Bundles</h2>
-                <button
-                  className="plain"
-                  aria-label="Refresh"
-                  disabled={busy}
-                  onClick={() => sync()}
-                >
-                  <RefreshCw size={18} />
-                </button>
-                {admin && (
-                  <button onClick={() => O(!open)}>
-                    {open ? (
-                      "Cancel"
-                    ) : (
-                      <>
-                        <Plus size={18} />
-                        New bundle
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
-              {open && (
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const f = new FormData(e.currentTarget);
-                    sync({
-                      action: "create",
-                      pickup: f.get("pickup"),
-                      qty: Number(f.get("qty")),
-                      shelter: Number(f.get("shelter")),
-                    });
-                  }}
-                >
-                  <label>
-                    Collection point
-                    <input
-                      required
-                      minLength={2}
-                      maxLength={60}
-                      name="pickup"
-                      placeholder="e.g. Library steps"
-                    />
-                  </label>
-                  <label>
-                    Blankets
-                    <input
-                      name="qty"
-                      type="number"
-                      required
-                      min="1"
-                      max="200"
-                    />
-                  </label>
-                  <label>
-                    Destination
-                    <select name="shelter" defaultValue={suggested}>
-                      {homes.map((h, i) => (
-                        <option key={h} value={i}>
-                          {h} · {needs[i]} needed
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <small>
-                    Suggested by largest uncovered request. Check quantities
-                    before assigning.
-                  </small>
-                  <button disabled={busy}>List bundle</button>
-                </form>
-              )}
+          {actor ? (
+            <>
               <nav>
-                {[
-                  "All",
-                  "Ready",
-                  ...(admin ? ["Claimed", "In transit"] : ["Mine"]),
-                  "Delivered",
-                ].map((t) => (
-                  <button key={t} aria-pressed={tab === t} onClick={() => T(t)}>
-                    {t}
+                {["Board", "Activity", "Shelters"].map((p) => (
+                  <button
+                    key={p}
+                    aria-pressed={page === p}
+                    onClick={() => setPage(p)}
+                  >
+                    {p}
                   </button>
                 ))}
               </nav>
-              {!list.length && (
-                <section className="empty">
-                  <PackageOpen />
-                  <h3>No bundles here yet</h3>
-                  {admin
-                    ? "List a collection point to get started."
-                    : "New pickups will appear automatically."}
-                </section>
-              )}
-              {list.map((b) => {
-                const next =
-                  b.state === "Ready"
-                    ? ["claim", "Claim pickup"]
-                    : b.volunteer !== actor
-                      ? null
-                      : b.state === "Claimed"
-                        ? ["collect", "Confirm pickup"]
-                        : b.state === "In transit"
-                          ? ["deliver", "Mark delivered"]
-                          : null;
-                return (
-                  <section key={b.id}>
-                    <div className="row">
-                      <b>BR-{b.id.slice(0, 6).toUpperCase()}</b>
-                      <span className={b.state === "Ready" ? "ready" : ""}>
-                        {b.state}
-                      </span>
-                    </div>
-                    <h3>
-                      <MapPin size={18} />
-                      {b.pickup} <ArrowRight size={18} /> {homes[b.shelter]}
-                    </h3>
-                    <div className="row">
-                      <div>
-                        {b.qty} blankets · {b.volunteer || "Unassigned"}
-                      </div>
-                      {!admin && next && (
-                        <button
-                          disabled={busy}
-                          onClick={() => sync({ action: next[0], id: b.id })}
-                        >
-                          {next[1]}
-                        </button>
-                      )}
-                    </div>
-                    <details>
-                      <summary>Journey · {fmt(b.created)}</summary>
-                      {(
-                        [
-                          "created",
-                          "claimed",
-                          "collected",
-                          "delivered",
-                        ] as const
-                      ).map(
-                        (k) =>
-                          b[k] && (
-                            <p key={k}>
-                              {k} · {fmt(b[k]!)} IST ·{" "}
-                              {k === "created" ? "Coordinator" : b.volunteer}
-                            </p>
-                          ),
-                      )}
-                    </details>
-                  </section>
-                );
-              })}
-            </article>
-            <aside>
-              <section>
-                <h2>Shelter requests</h2>
-                <small>Blankets assigned toward each request</small>
-                {homes.map((h, i) => (
-                  <div className="home" key={h}>
-                    <div className="row">
-                      <strong>{h}</strong>
-                      {needs[i]} left
-                    </div>
-                    <progress value={targets[i] - needs[i]} max={targets[i]} />
-                    <small>
-                      {sum(items.filter((b) => b.shelter === i))} assigned /{" "}
-                      {targets[i]} requested
-                    </small>
+              <button
+                className="link account"
+                title="Sign out"
+                onClick={() => {
+                  sessionStorage.removeItem("drive");
+                  location.reload();
+                }}
+              >
+                <UserRound />
+                {actor}
+                <LogOut />
+              </button>
+            </>
+          ) : (
+            <small>Campus winter drive &nbsp; / &nbsp; 2026</small>
+          )}
+        </div>
+      </header>
+      <main className="wrap">
+        {!actor ? (
+          <div className="welcome">
+            <section className="intro">
+              <label>WINTER RELIEF · 2026</label>
+              <h1>
+                Every blanket
+                <br />
+                accounted for.
+              </h1>
+              <p>
+                Connect campus collections to shelter requests, one pickup at a
+                time.
+              </p>
+              <Hills />
+            </section>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                sync();
+              }}
+            >
+              <HandHeart size={38} />
+              <h2>Join the drive</h2>
+              <p>Enter the code from your drive coordinator.</p>
+              {message}
+              <label>
+                Drive code
+                <input
+                  required
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="Enter your code"
+                  value={key}
+                  onChange={(e) => K(e.target.value)}
+                />
+              </label>
+              <button disabled={busy}>
+                Open board <ArrowRight />
+              </button>
+              {["localhost", "127.0.0.1"].includes(location.hostname) && (
+                <div className="quick">
+                  <small>Local demo · Choose a role</small>
+                  <div className="row">
+                    {["desk", "mira", "dev"].map((code, i) => (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="soft"
+                        key={code}
+                        onClick={() => sync(undefined, false, code)}
+                      >
+                        {["Coordinator", "Mira", "Dev"][i]}
+                      </button>
+                    ))}
                   </div>
-                ))}
-              </section>
-              <section>
-                <h2>
-                  <CheckCircle2 /> Delivered
-                </h2>
-                <h1>{done}</h1>blankets received
-              </section>
-            </aside>
+                </div>
+              )}
+            </form>
           </div>
+        ) : (
+          <>
+            <section className="hero">
+              <Hills />
+              <div>
+                <label>CAMPUS WINTER DRIVE &nbsp; / &nbsp; 2026</label>
+                <h1>{admin ? "Drive overview" : "Pickup board"}</h1>
+                <p>
+                  {admin
+                    ? remaining + " blankets still needed across the drive."
+                    : items.filter((b) => b.state === "Ready").length +
+                      " pickups available · " +
+                      items.filter(
+                        (b) => b.volunteer === actor && b.state !== "Delivered",
+                      ).length +
+                      " active for you"}
+                </p>
+              </div>
+            </section>
+            <div className="metrics">
+              {[
+                [Layers, total, "Blankets listed"],
+                [
+                  Box,
+                  items.filter((b) => b.state === "Ready").length,
+                  "Open pickups",
+                ],
+                [
+                  Truck,
+                  sum(items.filter((b) => b.state === "In transit")),
+                  "In transit",
+                ],
+                [CheckCircle2, done, "Blankets delivered"],
+              ].map(([Icon, value, title]: any) => (
+                <div key={title}>
+                  <Icon />
+                  <div>
+                    <small>{title}</small>
+                    <strong>{value}</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="sync">
+              <Clock />
+              Last synced{" "}
+              {new Date(time).toLocaleTimeString("en-IN", {
+                timeZone: "Asia/Kolkata",
+              })}{" "}
+              IST
+              <button
+                aria-label="Refresh"
+                className="icon"
+                disabled={busy}
+                onClick={() => sync()}
+              >
+                <RefreshCw />
+              </button>
+            </div>
+            {!open && message}
+            <div className="layout">
+              {page === "Activity" ? (
+                activity(true)
+              ) : page === "Shelters" ? (
+                shelters
+              ) : (
+                <article>
+                  <div className="row">
+                    <h2>Bundles</h2>
+                    {admin && (
+                      <button
+                        onClick={() => {
+                          setDest(suggested);
+                          setQty("");
+                          M("");
+                          O(true);
+                        }}
+                      >
+                        <Plus />
+                        New bundle
+                      </button>
+                    )}
+                  </div>
+                  <div className="search">
+                    <Search />
+                    <input
+                      type="search"
+                      aria-label="Search bundles"
+                      placeholder="Search pickup, shelter, volunteer or ID"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </div>
+                  <nav>
+                    {[
+                      "All",
+                      "Ready",
+                      ...(admin ? ["Claimed", "In transit"] : ["Mine"]),
+                      "Delivered",
+                    ].map((t) => (
+                      <button
+                        key={t}
+                        aria-pressed={tab === t}
+                        onClick={() => T(t)}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </nav>
+                  {!visible.length && (
+                    <div className="empty">
+                      <PackageOpen size={40} />
+                      <h3>
+                        {items.length
+                          ? "No matching bundles"
+                          : "No bundles yet"}
+                      </h3>
+                      {items.length ? (
+                        <button
+                          className="soft"
+                          onClick={() => {
+                            T("All");
+                            setQuery("");
+                          }}
+                        >
+                          Clear filters
+                        </button>
+                      ) : admin ? (
+                        "Use New bundle to list the first pickup."
+                      ) : (
+                        "New pickups appear automatically."
+                      )}
+                    </div>
+                  )}
+                  {visible.map((b) => {
+                    const next =
+                      b.state === "Ready"
+                        ? ["claim", "Claim pickup"]
+                        : b.volunteer !== actor
+                          ? null
+                          : b.state === "Claimed"
+                            ? ["collect", "Confirm pickup"]
+                            : b.state === "In transit"
+                              ? ["deliver", "Mark delivered"]
+                              : null;
+                    return (
+                      <section className="card" key={b.id}>
+                        <div className="row">
+                          <code>{ref(b)}</code>
+                          <span data-state={b.state}>{b.state}</span>
+                        </div>
+                        <h3>
+                          <MapPin />
+                          {b.pickup}
+                          <ArrowRight />
+                          {homes[b.shelter]}
+                        </h3>
+                        <div className="row meta">
+                          <div>
+                            <Layers />
+                            {b.qty} blankets <UserRound />
+                            {b.volunteer || "Unassigned"}
+                          </div>
+                          {!admin && next && (
+                            <button
+                              disabled={busy}
+                              onClick={() =>
+                                sync({ action: next[0], id: b.id })
+                              }
+                            >
+                              {next[1]}
+                              <ArrowRight />
+                            </button>
+                          )}
+                        </div>
+                        <details>
+                          <summary>
+                            Journey · {fmt(b.created)}
+                            <ChevronDown />
+                          </summary>
+                          {history
+                            .filter((e) => e.b === b)
+                            .reverse()
+                            .map(({ k, at }) => (
+                              <div className="event" key={k}>
+                                {k === "created" ? "Coordinator" : b.volunteer}{" "}
+                                {k} · {fmt(at)} IST
+                              </div>
+                            ))}
+                        </details>
+                      </section>
+                    );
+                  })}
+                </article>
+              )}
+              <aside>
+                {page === "Shelters" ? activity() : shelters}
+                {page === "Board" && activity()}
+              </aside>
+            </div>
+            <dialog
+              ref={dialog}
+              onCancel={() => O(false)}
+              aria-labelledby="create"
+            >
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  sync({
+                    action: "create",
+                    pickup: new FormData(e.currentTarget).get("pickup"),
+                    qty: Number(qty),
+                    shelter: dest,
+                  });
+                }}
+                key={String(open)}
+              >
+                <div className="row">
+                  <h2 id="create">New bundle</h2>
+                  <button
+                    type="button"
+                    aria-label="Close"
+                    className="icon"
+                    onClick={() => O(false)}
+                  >
+                    <X />
+                  </button>
+                </div>
+                {open && message}
+                <label>
+                  Collection point
+                  <input
+                    required
+                    minLength={2}
+                    maxLength={60}
+                    name="pickup"
+                    placeholder="e.g. Library steps"
+                  />
+                </label>
+                <label>
+                  Blankets
+                  <input
+                    required
+                    name="qty"
+                    type="number"
+                    min="1"
+                    max="200"
+                    value={qty}
+                    onChange={(e) => setQty(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Destination
+                  <select
+                    value={dest}
+                    onChange={(e) => setDest(Number(e.target.value))}
+                  >
+                    {homes.map((h, i) => (
+                      <option value={i} key={h}>
+                        {h} · {needs[i]} needed
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <small>
+                  {Number(qty) > needs[dest]
+                    ? "This exceeds the outstanding request by " +
+                      (Number(qty) - needs[dest]) +
+                      " blankets."
+                    : remaining
+                      ? homes[suggested] + " has the largest unmet request."
+                      : "All requests are covered."}
+                </small>
+                <button disabled={busy}>
+                  List bundle
+                  <ArrowRight />
+                </button>
+              </form>
+            </dialog>
+          </>
         )}
         <footer>
           Blanket Run &nbsp; / &nbsp; Fictional campus drive · All times IST

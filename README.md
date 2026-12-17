@@ -33,3 +33,7 @@ This is a small private demonstration with shared persona codes stored in sessio
 ## Credits
 
 Harshit Singh · Winter Hacks solo entry. Based on the Blanket Run prompt from WeMakeDevs. ChatGPT with Codex assisted with planning, implementation, testing and documentation. React, Vite and Dynalite (MIT), Lucide icons (ISC and MIT), TypeScript, AWS SDK for JavaScript and Playwright (Apache 2.0). See package-lock.json and upstream packages for dependency notices.
+
+## Reading the board
+
+Use **Board** to filter by workflow stage or search a pickup, destination, volunteer or bundle ID. Volunteers can use **Mine** to find their assignments. **Activity** shows the complete drive in reverse chronological order. **Shelters** compares requests with pending assignments (amber) and deliveries (green). A listing reduces unmet demand immediately, but it only counts as delivered after the assigned volunteer confirms the final handoff. If a request is exceeded, the form warns the desk and the shelter panel reports the extra quantity.
