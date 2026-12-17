@@ -734,3 +734,83 @@ footer {
 .verify button {
   flex: 1 1 auto;
 }
+dialog fieldset {
+  border: none;
+  display: grid;
+  padding: 0;
+  min-width: 0;
+  margin: 0;
+  gap: 15px;
+}
+.consent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff1d8;
+  padding: 12px;
+  color: #70350e;
+  border-radius: 10px;
+}
+.consent input {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: #165645;
+}
+.card.recent {
+  border-color: #3c816e;
+  box-shadow: inset 4px 0 #3c816e;
+}
+.hold {
+  flex-wrap: wrap;
+}
+.hold strong {
+  font-variant-numeric: tabular-nums;
+}
+.hold.urgent {
+  background: #ffdfd3;
+  color: #842613;
+}
+.card:has(.verify) {
+  border-color: #86ad9c;
+}
+@media (max-width: 650px) {
+  .hold {
+    gap: 5px;
+  }
+  .card h3 {
+    font-size: 17px;
+  }
+  .meta > div {
+    gap: 6px;
+  }
+  .meta .verify {
+    padding: 12px;
+  }
+  dialog {
+    padding: 20px;
+  }
+  .consent {
+    font-size: 13px;
+  }
+}
+@media (max-width: 650px) {
+  header nav button,
+  article nav button {
+    min-height: 42px;
+  }
+  .icon {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  details summary {
+    min-height: 38px;
+  }
+  .sync {
+    gap: 4px;
+  }
+  .card .meta {
+    line-height: 1.65;
+  }
+}

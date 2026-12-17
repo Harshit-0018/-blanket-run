@@ -24,7 +24,7 @@
 <text x="619" y="128" class="title white">AWS Lambda</text><text class="white" x="619" y="162">UI files + /api</text><text class="white" x="619" y="191">Role and state checks</text>
 <path d="M728 159H795" class="line"/>
 <rect x="798" y="92" width="213" height="134" rx="14" fill="#ffe3b8"/>
-<text x="904" y="128" class="title">DynamoDB</text><text x="904" y="162">Bundles by UUID</text><text x="904" y="191" class="detail">Conditional updates</text>
+<text x="904" y="128" class="title">DynamoDB</text><text x="904" y="162">Bundle records</text><text x="904" y="191" class="detail">Conditional updates</text>
 <path d="M619 226V250H472V275" class="line"/>
 <path d="M766 278V251H666V229" class="line" stroke-dasharray="5 4"/>
 <rect x="312" y="278" width="309" height="76" rx="12" fill="white"/>

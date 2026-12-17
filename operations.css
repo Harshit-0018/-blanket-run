@@ -269,3 +269,32 @@
     font-size: 16px;
   }
 }
+.mapSelect {
+  display: none !important;
+}
+@media (max-width: 650px) {
+  .ops .mapSelect {
+    display: block !important;
+  }
+  .campus g[role] text:last-child,
+  .campus g[role] rect {
+    display: none;
+  }
+  .campus g[role] circle:nth-child(2) {
+    r: 28px;
+  }
+  .campus g[role] text {
+    font-size: 28px;
+    transform: translateY(4px);
+  }
+  .campus g[aria-pressed="true"] circle:nth-child(2) {
+    stroke: #ffb761;
+    stroke-width: 9px;
+  }
+  .pins button {
+    min-height: 40px;
+  }
+  .controls label {
+    font-size: 15px;
+  }
+}

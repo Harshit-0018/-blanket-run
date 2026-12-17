@@ -110,22 +110,28 @@ sequenceDiagram
 
 Expiry needs no background job. Reads show an expired hold as available and the next successful claim replaces the previous owner and timestamp. The journey reflects the current assignment rather than a permanent audit log.
 
+### What happens when the connection drops?
+
+A coordinator taps **List bundle**. The server saves it, but the confirmation never reaches the phone. **Retry same listing** resends the same request ID and original details. In the test, eight simultaneous copies of one request produced a single new bundle. A new form is a new listing, so check the board first if you closed the original.
+
+A second desk can change demand while the first is reviewing it. The API checks the assigned total and uses a conditional insert for the next slot at that shelter. If two listings compete for the same slot, one must refresh. Listing surplus blankets requires explicit confirmation tied to the quantity, shelter and assigned total.
+
 ## Test evidence
 
 | Local check | Result | Reproduce |
 | --- | --- | --- |
-| [Backend](test.mjs) | 6 passed, including expiry, access control and rejected handovers | `npm test` |
+| [Backend](test.mjs) | 8 passed, including hold expiry, rejected handovers, duplicate retries and competing listings | `npm test` |
 | [Planning and impact](relief.test.mjs) | 3 passed, including 72 stock, demand and capacity combinations, ranking and capped coverage | `npm test` |
 | [Packaged Lambda](console-test.mjs) | 2 passed, covering asset integrity and the delivery workflow | `npm run console` |
 | [Browser walkthrough](browser_test.py) | Desktop and mobile flow passed, including claim conflict, handoff, planner, map, impact and isolated drill | `python browser_test.py` |
 
 The concurrency tests submitted **2, 10 and 100** attempts against a fresh bundle in each run. They observed **1 winner** and **1, 9 and 99 conflicts**, respectively. These tests check correctness against Dynalite. They do not measure AWS throughput.
 
-For browser tests, install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Start a fresh local drive in one terminal and run the test in another. It creates one fictional delivery and one new pickup from Plan.
+For browser tests, install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Start a fresh local drive in one terminal and run the test in another. It completes one fictional delivery, lists a planned load, then drops a saved listing’s network response and retries. The board must contain exactly three bundles.
 
 ## Scope and trade-offs
 
-The prototype uses shared demo identities. A trusted coordinator distributes the handover code, which is stored on the in-transit item. There is no per-code attempt limit or independent shelter authentication. Use fictional data only. Before a real rollout, add individual accounts, rate limits on code attempts and idempotent bundle creation. Replace full-table polling with indexed queries as the drive grows.
+The prototype uses shared demo identities. A trusted coordinator distributes the handover code, which is stored on the in-transit item. There is no per-code attempt limit or independent shelter authentication. Use fictional data only. Before a real rollout, add individual accounts and rate limits on code attempts. Replace full-table polling with indexed queries as the drive grows.
 
 ## Credits
 

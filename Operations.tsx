@@ -153,6 +153,7 @@ function Campus({
               }}
               transform={"translate(" + x + " " + y + ")"}
             >
+              <circle r="40" fill="transparent" />
               <circle
                 r={focus === i ? 25 : 17}
                 fill={h ? "#934121" : "#155342"}
@@ -177,6 +178,23 @@ function Campus({
           );
         })}
       </svg>
+      <label className="mapSelect">
+        Filter locations
+        <select
+          value={focus}
+          onChange={(e) => {
+            const i = Number(e.target.value);
+            if (i !== focus) onPick(i);
+          }}
+        >
+          <option value={-1}>All locations</option>
+          {[...points, ...homes].map((name, i) => (
+            <option key={i} value={i}>
+              {i < 4 ? i + 1 : String.fromCharCode(i + 61)} · {name}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="mapKey">
         <b>1–4 · Collection</b>
         <b>A–C · Shelter</b>

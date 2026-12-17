@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { readAsset } from "./assets.mjs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
@@ -27,8 +27,115 @@ const error = (code, message) => reply(code, { message });
 
 const hold = 15 * 60 * 1000;
 const trialId = "demo-race";
+
+async function readBoard() {
+  let cursor,
+    items = [];
+  do {
+    const page = await db.send(
+      new ScanCommand({
+        TableName: table,
+        ConsistentRead: true,
+        ExclusiveStartKey: cursor,
+      }),
+    );
+    items.push(...page.Items);
+    cursor = page.LastEvaluatedKey;
+  } while (cursor);
+
+  return items;
+}
+const targets = [40, 30, 50];
+async function listBundle(
+  {
+    pickup,
+    qty,
+    shelter,
+    requestId = randomUUID(),
+    expectedAssigned,
+    confirmSurplus,
+  },
+  created,
+) {
+  if (typeof requestId !== "string" || !/^[a-f0-9-]{36}$/i.test(requestId))
+    return error(400, "Invalid listing identifier.");
+  const rows = (await readBoard()).filter((b) => b.shelter === shelter);
+  const same = rows.find((b) => b.requestId === requestId);
+  if (same) {
+    if (same.qty !== qty || same.pickup !== pickup.trim())
+      return error(
+        409,
+        "This listing was already saved with different details. Check the board.",
+      );
+    return reply(200, view(same, people[0], created));
+  }
+  // No deletes or quantity edits. Each new bundle consumes one immutable sequence
+  // slot per shelter. Concurrent desks compete for the same key, never two UUIDs.
+  // Legacy UUID bundles count towards demand but occupy no new slots.
+  const slots = rows
+    .filter((b) => b.slot !== undefined)
+    .map((b) => b.slot)
+    .sort((a, b) => a - b);
+  if (slots.some((x, i) => x !== i))
+    return error(
+      409,
+      "Listings changed during review. Refresh before retrying.",
+    );
+  const assigned = rows.reduce((n, b) => n + b.qty, 0);
+  if (expectedAssigned !== undefined && expectedAssigned !== assigned)
+    return error(
+      409,
+      "Another listing changed this shelter’s request. Review the updated quantity.",
+    );
+  if (
+    assigned + qty > targets[shelter] &&
+    !(confirmSurplus === true && expectedAssigned === assigned)
+  )
+    return error(
+      409,
+      "This load exceeds the remaining request. Adjust it or confirm the surplus at the desk.",
+    );
+  const slot = slots.length;
+  const id = createHash("sha256")
+    .update("bundle/" + shelter + "/" + slot)
+    .digest("hex")
+    .slice(0, 32);
+  const item = {
+    id,
+    slot,
+    requestId,
+    qty,
+    pickup: pickup.trim(),
+    shelter,
+    created,
+    state: "Ready",
+  };
+  try {
+    await db.send(
+      new PutCommand({
+        TableName: table,
+        Item: item,
+        ConditionExpression: "attribute_not_exists(id)",
+      }),
+    );
+    return reply(201, view(item, people[0], created));
+  } catch (e) {
+    if (e.name !== "ConditionalCheckFailedException") throw e;
+    const saved = (await readBoard()).find((b) => b.id === id);
+    if (
+      saved?.requestId === requestId &&
+      saved.qty === qty &&
+      saved.pickup === item.pickup
+    )
+      return reply(200, view(saved, people[0], created));
+    return error(
+      409,
+      "Another listing reached this shelter first. Review its updated request.",
+    );
+  }
+}
 function view(item, actor, now) {
-  const { handoffCode: pin, ...b } = item;
+  const { handoffCode: pin, slot, requestId, ...b } = item;
   if (b.state === "Claimed") {
     if (b.claimed + hold <= now) {
       b.state = "Ready";
@@ -139,24 +246,14 @@ export async function handler(event) {
     const actor = key && people[codes.indexOf(key)];
     if (!actor) return error(401, "Enter a valid drive code.");
     if (method === "GET") {
-      let cursor,
-        items = [];
-      do {
-        const page = await db.send(
-          new ScanCommand({
-            TableName: table,
-            ConsistentRead: true,
-            ExclusiveStartKey: cursor,
-          }),
-        );
-        items.push(...page.Items);
-        cursor = page.LastEvaluatedKey;
-      } while (cursor);
+      const items = await readBoard();
+      const now = Date.now();
       return reply(200, {
         actor,
+        serverTime: now,
         items: items
           .filter((b) => b.id !== trialId)
-          .map((b) => view(b, actor, Date.now()))
+          .map((b) => view(b, actor, now))
           .sort((a, b) => b.created - a.created),
       });
     }
@@ -181,22 +278,7 @@ export async function handler(event) {
         ![0, 1, 2].includes(shelter)
       )
         return error(400, "Check pickup, shelter and quantity (1–200).");
-      const Item = {
-        id: randomUUID(),
-        qty,
-        pickup: pickup.trim(),
-        shelter,
-        created: time,
-        state: "Ready",
-      };
-      await db.send(
-        new PutCommand({
-          TableName: table,
-          Item,
-          ConditionExpression: "attribute_not_exists(id)",
-        }),
-      );
-      return reply(201, Item);
+      return await listBundle(input, time);
     }
     if (action === "race")
       return actor === people[0]

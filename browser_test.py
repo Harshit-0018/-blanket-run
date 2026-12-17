@@ -92,5 +92,29 @@ with sync_playwright() as pw:
     c.get_by_label("Refresh").click()
     c.locator("article .card").nth(1).wait_for()
     assert c.locator("article .card").count()==2
-    print("Desktop and mobile workflows passed, including isolated drill, map, coverage and listing from Plan")
+    # Lose the HTTP response after the write actually reached the handler.
+    def drop_reply(route):
+        result=route.fetch()
+        assert result.status==201
+        route.abort()
+    c.get_by_role("button",name="New bundle").click()
+    c.get_by_label("Collection point").fill("West Gate")
+    c.locator("dialog input[name=qty]").fill("4")
+    c.locator("dialog select").select_option("1")
+    assert c.get_by_text("List bundle").is_disabled()
+    c.get_by_role("checkbox").check()
+    c.locator("dialog input[name=qty]").fill("5")
+    assert c.get_by_text("List bundle").is_disabled()
+    c.locator("dialog select").select_option("0")
+    c.route("**/api",drop_reply,times=1)
+    c.get_by_text("List bundle").click()
+    c.get_by_text("Retry same listing").click()
+    c.get_by_text("Listed at West Gate",exact=False).wait_for()
+    c.reload()
+    c.locator("article .card").nth(2).wait_for()
+    assert c.locator("article .card").count()==3
+    tab(a,"Map")
+    a.get_by_label("Filter locations").select_option("2")
+    a.get_by_text("West Gate → Cedar House").wait_for()
+    print("Desktop, mobile, isolated drill, review, surplus confirmation and lost-response recovery passed")
     browser.close()

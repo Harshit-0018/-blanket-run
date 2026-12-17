@@ -74,6 +74,41 @@ function App() {
     [dest, setDest] = useState(0),
     [qty, setQty] = useState("");
   const seq = useRef(0);
+  const pending = useRef<null | {
+    action: "create";
+    requestId: string;
+    pickup: FormDataEntryValue | null;
+    qty: number;
+    shelter: number;
+    expectedAssigned: number;
+    confirmSurplus: boolean;
+  }>(null);
+  const [retry, setRetry] = useState(false);
+  const [extra, setExtra] = useState("");
+  const [offline, setOffline] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [clock, tick] = useState(Date.now());
+  const [highlight, highlightId] = useState("");
+  useEffect(() => {
+    if (!items.some((b) => b.expires) || page !== "Board") return;
+    const timer = setInterval(() => tick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [items.some((b) => b.expires), page]);
+  function accept(snapshot: { items: Bundle[]; serverTime: number }) {
+    I(snapshot.items);
+    setTime(Date.now());
+    setOffset(snapshot.serverTime - Date.now());
+    tick(Date.now());
+    setOffline(false);
+  }
+  function beginListing() {
+    pending.current = null;
+    setRetry(false);
+    setExtra("");
+    M("");
+    O(true);
+  }
+
   const admin = actor === "Coordinator";
   const needs = homes.map((_, i) =>
     Math.max(0, targets[i] - sum(items.filter((b) => b.shelter === i))),
@@ -82,6 +117,7 @@ function App() {
   const done = sum(items.filter((b) => b.state === "Delivered"));
   async function sync(data?: object, quiet = false, code = key) {
     const n = ++seq.current;
+    let wrote = false;
     if (!quiet) {
       B(true);
       M("");
@@ -96,22 +132,48 @@ function App() {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(8000),
       });
-      if (res.status === 401) {
+      if (res.status === 401 && n === seq.current) {
         A("");
         sessionStorage.removeItem("drive");
       }
       const json = await res.json();
       if (res.status === 409) {
+        pending.current = null;
+        setRetry(false);
+        setExtra("");
+
         const fresh = await fetch("/api", {
           signal: AbortSignal.timeout(8000),
           headers: { authorization: "Bearer " + code },
         }).then((r) => r.json());
-        if (fresh.items) {
-          I(fresh.items);
-          setTime(Date.now());
+        if (fresh.items && seq.current === n) {
+          accept(fresh);
+          if (
+            body &&
+            "action" in body &&
+            body.action === "claim" &&
+            "id" in body
+          ) {
+            const owner = fresh.items.find(
+              (b: Bundle) => b.id === body.id,
+            )?.volunteer;
+            if (owner)
+              json.message =
+                "Already claimed by " +
+                owner +
+                ". Choose another ready pickup.";
+          }
         }
       }
-      if (!res.ok) throw Error(json.message);
+      if (!res.ok) {
+        if (res.status === 400) {
+          pending.current = null;
+          setRetry(false);
+        }
+        throw Error(
+          json.message || "The request failed. Refresh before trying again.",
+        );
+      }
       return json;
     }
     try {
@@ -121,25 +183,65 @@ function App() {
           setTrial(outcome);
           return;
         }
+        wrote = true;
+        pending.current = null;
+        setRetry(false);
         O(false);
-        T("All");
-        setQuery("");
+        if (admin) {
+          T("All");
+          setQuery("");
+        } else if (tab === "Ready") T("Mine");
+        highlightId(outcome.id);
+        I((list) => [outcome, ...list.filter((row) => row.id !== outcome.id)]);
         if (page === "Plan") {
           consume.current?.(outcome.qty);
           consume.current = null;
         } else setPage("Board");
-        M("Board updated.");
+        const feedback: Record<string, string> = {
+          Ready: "Listed at " + outcome.pickup + ".",
+          Claimed: "Reserved for you. Confirm pickup within 15 minutes.",
+          "In transit":
+            "Pickup confirmed. Ask the shelter for the handover code.",
+          Delivered:
+            "Delivery confirmed. " + outcome.qty + " blankets recorded.",
+        };
+        M("Board updated. " + feedback[outcome.state]);
       }
       const r = await api();
       if (n === seq.current) {
         A(r.actor);
-        I(r.items);
+        accept(r);
         sessionStorage.drive = code;
         K(code);
-        setTime(Date.now());
-        if (quiet) M((m) => (m.startsWith("Offline") ? "" : m));
+
+        if (quiet)
+          M((m) =>
+            m.startsWith("Offline") || m.startsWith("Saved.") ? "" : m,
+          );
       }
     } catch (e) {
+      if (n !== seq.current) return;
+      if (
+        pending.current &&
+        data &&
+        "action" in data &&
+        data.action === "create"
+      ) {
+        setRetry(true);
+        M(
+          "Save status unknown. Retry the same listing safely, or close and check the board.",
+        );
+        return;
+      }
+      if (e instanceof TypeError || e instanceof DOMException || wrote) {
+        setOffline(true);
+        M(
+          wrote
+            ? "Saved. The latest board is unavailable. Refresh to reconnect."
+            : "Offline or disconnected. Check the board before trying again.",
+        );
+        return;
+      }
       M(
         e instanceof Error && !(e instanceof TypeError)
           ? e.message
@@ -153,17 +255,33 @@ function App() {
     if (key) void sync();
   }, []);
   useEffect(() => {
-    if (!actor || busy || page === "Cold wave") return;
-    const timer = setInterval(() => sync(undefined, true), 5000);
-    return () => clearInterval(timer);
-  }, [actor, busy, page]);
+    if (!actor || busy || page === "Cold wave" || (open && retry)) return;
+    let reading = false;
+    const refresh = async () => {
+      if (document.hidden || reading) return;
+      reading = true;
+      try {
+        await sync(undefined, true);
+      } finally {
+        reading = false;
+      }
+    };
+    const timer = setInterval(refresh, 5000);
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [actor, busy, page, open, retry]);
   const list = items.filter(
     (b) =>
       tab === "All" ||
       (tab === "Mine" ? b.volunteer === actor : b.state === tab),
   );
   useEffect(() => {
-    if (msg !== "Board updated.") return;
+    if (!msg.startsWith("Board updated.")) return;
     const t = setTimeout(() => M(""), 3500);
     return () => clearTimeout(t);
   }, [msg]);
@@ -173,7 +291,15 @@ function App() {
     .filter((x) => x.n >= Number(qty))
     .sort((a, b) => a.n - b.n);
   const suggested = Number(qty) > 0 && fits.length ? fits[0].i : largest;
-  const destination = manual ? dest : suggested;
+  const destination =
+    retry && pending.current
+      ? pending.current.shelter
+      : manual
+        ? dest
+        : suggested;
+  const assigned = sum(items.filter((b) => b.shelter === destination));
+  const excess = Number(qty) > needs[destination];
+  const consent = [destination, qty, assigned].join("/");
   const [prefill, setPrefill] = useState("");
   const special = ["Plan", "Map", "Impact", "Cold wave"].includes(page);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -187,6 +313,18 @@ function App() {
       .toLowerCase()
       .includes(query.trim().toLowerCase()),
   );
+  if (!admin) {
+    const rank = (b: Bundle) =>
+      b.volunteer === actor && b.state !== "Delivered"
+        ? 0
+        : b.state === "Ready"
+          ? 1
+          : 2;
+    visible.sort(
+      (a, b) =>
+        rank(a) - rank(b) || (a.expires ?? Infinity) - (b.expires ?? Infinity),
+    );
+  }
   const history = items
     .flatMap((b) =>
       (
@@ -202,11 +340,18 @@ function App() {
   const message = msg && (
     <div
       role="status"
-      className={"message " + (msg === "Board updated." ? "success" : "")}
+      className={
+        "message " + (msg.startsWith("Board updated.") ? "success" : "")
+      }
     >
-      {msg === "Board updated." ? <CheckCircle2 /> : <AlertCircle />}
+      {msg.startsWith("Board updated.") ? <CheckCircle2 /> : <AlertCircle />}
       {msg}
-      <button className="icon" aria-label="Dismiss" onClick={() => M("")}>
+      <button
+        type="button"
+        className="icon"
+        aria-label="Dismiss"
+        onClick={() => M("")}
+      >
         <X />
       </button>
     </div>
@@ -319,7 +464,11 @@ function App() {
                   <button
                     key={p}
                     aria-pressed={page === p}
-                    onClick={() => setPage(p)}
+                    onClick={() => {
+                      if (page === "Cold wave" && p !== page)
+                        void sync(undefined, true);
+                      setPage(p);
+                    }}
                   >
                     {p}
                   </button>
@@ -420,7 +569,7 @@ function App() {
                     setManual(true);
                     setQty(String(q));
                     M("");
-                    O(true);
+                    beginListing();
                   }}
                 />
               </>
@@ -475,7 +624,7 @@ function App() {
                 </div>
                 <div className="sync">
                   <Clock />
-                  Last synced{" "}
+                  {offline ? "Connection interrupted · " : ""}Last synced{" "}
                   {new Date(time).toLocaleTimeString("en-IN", {
                     timeZone: "Asia/Kolkata",
                   })}{" "}
@@ -558,7 +707,7 @@ function App() {
                               setManual(false);
                               setQty("");
                               M("");
-                              O(true);
+                              beginListing();
                             }}
                           >
                             <Plus />
@@ -618,6 +767,12 @@ function App() {
                         </div>
                       )}
                       {visible.map((b) => {
+                        const secs = b.expires
+                          ? Math.max(
+                              0,
+                              Math.ceil((b.expires - clock - offset) / 1000),
+                            )
+                          : null;
                         const next =
                           b.state === "Ready"
                             ? ["claim", "Claim pickup"]
@@ -629,7 +784,12 @@ function App() {
                                   ? ["deliver", "Mark delivered"]
                                   : null;
                         return (
-                          <section className="card" key={b.id}>
+                          <section
+                            className={
+                              b.id === highlight ? "card recent" : "card"
+                            }
+                            key={b.id}
+                          >
                             <div className="row">
                               <code>{ref(b)}</code>
                               <span data-state={b.state}>{b.state}</span>
@@ -648,7 +808,7 @@ function App() {
                               </div>
                               {!admin && next && next[0] !== "deliver" && (
                                 <button
-                                  disabled={busy}
+                                  disabled={busy || secs === 0}
                                   onClick={() =>
                                     sync({ action: next[0], id: b.id })
                                   }
@@ -659,9 +819,29 @@ function App() {
                               )}
                             </div>
                             {b.expires && (
-                              <div className="hold">
+                              <div
+                                className={
+                                  secs !== null && secs < 120
+                                    ? "hold urgent"
+                                    : "hold"
+                                }
+                              >
                                 <Clock />
-                                Collect by {fmt(b.expires)} IST · 15-minute hold
+                                {secs === 0 ? (
+                                  "Hold ended. Refreshing availability…"
+                                ) : (
+                                  <>
+                                    <strong>
+                                      {Math.floor((secs || 0) / 60)}:
+                                      {String((secs || 0) % 60).padStart(
+                                        2,
+                                        "0",
+                                      )}{" "}
+                                      left
+                                    </strong>{" "}
+                                    Collect by {fmt(b.expires)} IST
+                                  </>
+                                )}
                               </div>
                             )}
                             {b.expired && (
@@ -744,18 +924,34 @@ function App() {
             )}
             <dialog
               ref={dialog}
-              onCancel={() => O(false)}
+              onCancel={(e) => {
+                if (busy) e.preventDefault();
+                else {
+                  pending.current = null;
+                  setRetry(false);
+                  O(false);
+                  M("");
+                }
+              }}
               aria-labelledby="create"
             >
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  sync({
-                    action: "create",
-                    pickup: new FormData(e.currentTarget).get("pickup"),
-                    qty: Number(qty),
-                    shelter: destination,
-                  });
+                  if (!pending.current) {
+                    setManual(true);
+                    setDest(destination);
+                    pending.current = {
+                      action: "create",
+                      requestId: crypto.randomUUID(),
+                      pickup: new FormData(e.currentTarget).get("pickup"),
+                      qty: Number(qty),
+                      shelter: destination,
+                      expectedAssigned: assigned,
+                      confirmSurplus: excess && extra === consent,
+                    };
+                  }
+                  sync(pending.current);
                 }}
                 key={String(open)}
               >
@@ -763,76 +959,102 @@ function App() {
                   <h2 id="create">New bundle</h2>
                   <button
                     type="button"
+                    disabled={busy}
                     aria-label="Close"
                     className="icon"
-                    onClick={() => O(false)}
+                    onClick={() => {
+                      pending.current = null;
+                      setRetry(false);
+                      O(false);
+                      M("");
+                    }}
                   >
                     <X />
                   </button>
                 </div>
                 {open && message}
-                <label>
-                  Collection point
-                  <input
-                    required
-                    minLength={2}
-                    maxLength={60}
-                    name="pickup"
-                    list="sites"
-                    defaultValue={prefill}
-                    placeholder="e.g. Library steps"
-                  />
-                  <datalist id="sites">
-                    {points.map((x) => (
-                      <option key={x} value={x} />
-                    ))}
-                  </datalist>
-                </label>
-                <label>
-                  Blankets
-                  <input
-                    required
-                    readOnly={page === "Plan"}
-                    name="qty"
-                    type="number"
-                    min="1"
-                    max="200"
-                    value={qty}
-                    onChange={(e) => setQty(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Destination
-                  <select
-                    value={destination}
-                    onChange={(e) => {
-                      setManual(true);
-                      setDest(Number(e.target.value));
-                    }}
-                  >
-                    {homes.map((h, i) => (
-                      <option value={i} key={h}>
-                        {h} · {needs[i]} needed
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <small>
-                  {Number(qty) > needs[destination]
-                    ? "This exceeds the outstanding request by " +
-                      (Number(qty) - needs[destination]) +
-                      " blankets."
-                    : remaining
-                      ? manual
-                        ? "Selected destination. Confirm the quantity and shelter before listing."
-                        : Number(qty) > 0
-                          ? homes[suggested] +
-                            " is the closest fit without splitting the bundle."
-                          : homes[suggested] + " has the largest unmet request."
-                      : "All requests are covered."}
-                </small>
-                <button disabled={busy}>
-                  List bundle
+                <fieldset disabled={busy || retry}>
+                  <label>
+                    Collection point
+                    <input
+                      required
+                      minLength={2}
+                      maxLength={60}
+                      name="pickup"
+                      list="sites"
+                      defaultValue={prefill}
+                      placeholder="e.g. Library steps"
+                    />
+                    <datalist id="sites">
+                      {points.map((x) => (
+                        <option key={x} value={x} />
+                      ))}
+                    </datalist>
+                  </label>
+                  <label>
+                    Blankets
+                    <input
+                      required
+                      readOnly={page === "Plan"}
+                      name="qty"
+                      type="number"
+                      min="1"
+                      max="200"
+                      value={qty}
+                      onChange={(e) => setQty(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Destination
+                    <select
+                      value={destination}
+                      onChange={(e) => {
+                        setManual(true);
+                        setDest(Number(e.target.value));
+                      }}
+                    >
+                      {homes.map((h, i) => (
+                        <option value={i} key={h}>
+                          {h} · {needs[i]} needed
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <small>
+                    {retry
+                      ? "Retry keeps the same load and destination."
+                      : Number(qty) > needs[destination]
+                        ? "This exceeds the outstanding request by " +
+                          (Number(qty) - needs[destination]) +
+                          " blankets."
+                        : remaining
+                          ? manual
+                            ? "Selected destination. Confirm the quantity and shelter before listing."
+                            : Number(qty) > 0
+                              ? homes[suggested] +
+                                " is the closest fit without splitting the bundle."
+                              : homes[suggested] +
+                                " has the largest unmet request."
+                          : "All requests are covered."}
+                  </small>
+                  {excess && !retry && (
+                    <label className="consent">
+                      <input
+                        type="checkbox"
+                        checked={extra === consent}
+                        onChange={(e) =>
+                          setExtra(e.target.checked ? consent : "")
+                        }
+                      />
+                      I confirmed {homes[destination]} can accept{" "}
+                      {Number(qty) - needs[destination]} extra.
+                    </label>
+                  )}
+                </fieldset>
+                <button
+                  disabled={busy || (!retry && excess && extra !== consent)}
+                >
+                  {retry ? "Retry same listing" : "List bundle"}
                   <ArrowRight />
                 </button>
               </form>

@@ -73,14 +73,19 @@ test("reserved trial uses real conditional writes without changing drive totals"
       .sort(),
     [200, 409],
   );
-  assert.equal((await call("desk")).body, before.body);
+  assert.deepEqual(
+    JSON.parse((await call("desk")).body).items,
+    JSON.parse(before.body).items,
+  );
   assert.equal(
     (await call("dev", { action: "claim", id: "demo-race" })).statusCode,
     400,
   );
 });
 test("expired holds reopen atomically, collected bundles never expire", async (t) => {
-  const { id } = JSON.parse((await call("desk", bundle)).body);
+  const { id } = JSON.parse(
+    (await call("desk", { ...bundle, shelter: 2 })).body,
+  );
   const act = (key, action) => call(key, { id, action });
   const start = Date.now();
   const clock = t.mock.method(Date, "now", () => start);
@@ -103,4 +108,66 @@ test("expired holds reopen atomically, collected bundles never expire", async (t
   assert.doesNotMatch(collected.body, /handoffCode|"pin"/);
   clock.mock.mockImplementation(() => start + 3600000);
   assert.equal((await act("mira", "claim")).statusCode, 409);
+});
+test("lost create reply and concurrent retries yield one listing", async () => {
+  const payload = {
+    ...bundle,
+    shelter: 1,
+    requestId: crypto.randomUUID(),
+    expectedAssigned: 0,
+  };
+  const results = await Promise.all(
+    Array.from({ length: 8 }, () => call("desk", payload)),
+  );
+  assert.equal(results.filter((r) => r.statusCode === 201).length, 1);
+  assert.equal(results.filter((r) => r.statusCode === 200).length, 7);
+  const ids = results.map((r) => JSON.parse(r.body).id);
+  assert.equal(new Set(ids).size, 1);
+  assert.equal(
+    (await call("dev", { id: ids[0], action: "claim" })).statusCode,
+    200,
+  );
+  const retry = await call("desk", payload);
+  assert.equal(JSON.parse(retry.body).state, "Claimed");
+  assert.equal((await call("desk", { ...payload, qty: 5 })).statusCode, 409);
+});
+test("competing desks cannot silently exceed the remaining request", async () => {
+  const assigned = async () =>
+    JSON.parse((await call("desk")).body)
+      .items.filter((x) => x.shelter === 2)
+      .reduce((n, x) => n + x.qty, 0);
+  const before = await assigned();
+  const payload = {
+    ...bundle,
+    shelter: 2,
+    qty: 50 - before,
+    expectedAssigned: before,
+  };
+  assert.ok(payload.qty > 0);
+  const results = await Promise.all([
+    call("desk", payload),
+    call("desk", payload),
+  ]);
+  assert.deepEqual(results.map((x) => x.statusCode).sort(), [201, 409]);
+  assert.equal(await assigned(), 50);
+  assert.equal(
+    (await call("desk", { ...payload, confirmSurplus: true })).statusCode,
+    409,
+  );
+  assert.equal(
+    (await call("desk", { ...payload, expectedAssigned: 50, qty: 1 }))
+      .statusCode,
+    409,
+  );
+  assert.equal(
+    (
+      await call("desk", {
+        ...payload,
+        expectedAssigned: 50,
+        qty: 1,
+        confirmSurplus: true,
+      })
+    ).statusCode,
+    201,
+  );
 });

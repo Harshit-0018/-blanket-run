@@ -10,7 +10,13 @@ The library has 36 blankets. A volunteer can carry 15 per trip. Open **Plan** as
 
 The planner subtracts every listed assignment from each shelter's request before proposing more. It ranks the remaining shelters, then fills each one in order. A load is the smallest of available stock, unmet request and trip capacity. Surplus stays in reserve.
 
-**Review** opens the ordinary listing form for one load. Check the destination before saving. A successful listing deducts that quantity from the preview. Leaving Plan clears the local planning inputs. Listing is a real change to the drive. A preview does not reserve stock, and concurrent coordinators can overallocate. The ordinary New bundle form still uses the single-bundle closest-fit rule.
+**Review** opens the ordinary listing form for one load. Check the destination before saving. A successful listing deducts that quantity from the preview. Leaving Plan clears the local planning inputs. Listing is a real change to the drive. A preview does not reserve stock. When demand changes during submission, refresh and review the new quantity. Extra blankets require an explicit confirmation from the desk. The ordinary New bundle form still uses the single-bundle closest-fit rule.
+
+### Safely retrying a listing
+
+If the confirmation is lost, choose **Retry same listing** with the original form open. The request ID is scoped to that shelter. The server returns the existing bundle without resetting any claim. Closing the dialog or reloading loses the in-memory retry ID. Check existing listings before creating a new one.
+
+The server reads the small drive, checks the expected assigned count, and conditionally inserts at a key based on shelter and next sequence number. Existing UUID records still count toward assigned stock. This assumes no deletes, edits to quantities, or older writers running concurrently. A gap in the sequence blocks creation until reviewed.
 
 ### Why a shelter comes first
 
