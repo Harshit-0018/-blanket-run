@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 402" width="1060" height="402" role="img" aria-labelledby="title desc">
+<title id="title">Blanket Run deployment architecture</title>
+<desc id="desc">A browser sends HTTPS requests through API Gateway to a Lambda that serves the interface, processes guarded DynamoDB writes and logs to CloudWatch. IAM limits table access.</desc>
+<defs>
+ <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#386858" d="M0 0L8 4 0 8Z"/></marker>
+ <style>
+ text{font-family:Arial,sans-serif;fill:#163f35;font-size:16px;text-anchor:middle}
+ .title{font-weight:bold;font-size:21px}.cap{font-size:13px;letter-spacing:1.5px;font-weight:bold}.detail{fill:#44665d;font-size:15px}.white{fill:white}
+ .line{fill:none;stroke:#386858;stroke-width:2;marker-end:url(#arrow)}
+ </style>
+</defs>
+<rect width="1060" height="402" rx="22" fill="#f7f6ee"/>
+<rect x="245" y="22" width="792" height="358" rx="20" fill="#e4efe6" stroke="#b9d1c0"/>
+<text x="447" y="57" class="cap">AWS  /  MUMBAI  ·  AP-SOUTH-1</text>
+<text x="909" y="57" class="cap">SAM + CLOUDFORMATION</text>
+<rect x="22" y="92" width="184" height="134" rx="14" fill="white" stroke="#cfdbd0"/>
+<text x="114" y="128" class="title">Browser</text>
+<text x="114" y="162">React + TypeScript</text><text x="114" y="191" class="detail">Desk or volunteer</text>
+<path d="M206 159H267" class="line"/><text x="237" y="145" class="detail">HTTPS</text>
+<rect x="270" y="92" width="184" height="134" rx="14" fill="white"/>
+<text x="362" y="128" class="title">API Gateway</text><text x="362" y="162">HTTP API</text><text x="362" y="191" class="detail">Routes + throttling</text>
+<path d="M454 159H507" class="line"/>
+<rect x="510" y="92" width="218" height="134" rx="14" fill="#144d40"/>
+<text x="619" y="128" class="title white">AWS Lambda</text><text class="white" x="619" y="162">UI files + /api</text><text class="white" x="619" y="191">Role and state checks</text>
+<path d="M728 159H795" class="line"/>
+<rect x="798" y="92" width="213" height="134" rx="14" fill="#ffe3b8"/>
+<text x="904" y="128" class="title">DynamoDB</text><text x="904" y="162">Bundles by UUID</text><text x="904" y="191" class="detail">Conditional updates</text>
+<path d="M619 226V250H472V275" class="line"/>
+<path d="M766 278V251H666V229" class="line" stroke-dasharray="5 4"/>
+<rect x="312" y="278" width="309" height="76" rx="12" fill="white"/>
+<text x="467" y="309" class="title">CloudWatch Logs</text><text x="467" y="333" class="detail">Seven-day retention</text>
+<rect x="651" y="278" width="344" height="76" rx="12" fill="white"/>
+<text x="823" y="309" class="title">IAM execution role</text><text x="823" y="333" class="detail">Scan · PutItem · UpdateItem on Bundles</text>
+<text x="128" y="288" class="cap">LOCAL EQUIVALENT</text><text x="128" y="318" class="detail">Node HTTP server</text><text x="128" y="340" class="detail">+ Dynalite</text>
+</svg>

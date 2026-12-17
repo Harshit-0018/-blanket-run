@@ -1,54 +1,119 @@
 # Blanket Run
 
-A campus collection desk, two volunteer sessions and a shared board for winter blanket deliveries. All people, places and quantities are fictional.
+**One pickup, one volunteer, one confirmed handoff.** A campus winter drive built by [Harshit Singh](https://github.com/Harshit-0018) for Winter Hacks 2026.
+
+[Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
+
+Two volunteers see the same stack of blankets at the library. Both tap **Claim pickup** before either screen refreshes. Who should leave for the library? Blanket Run lets the database decide in a single write, then keeps the collection desk informed until the blankets reach a shelter.
+
+![Coordinator dashboard showing 70 blankets listed, 24 delivered and one open pickup at Library steps](docs/images/board.png)
+
+*Local demonstration with fictional records. Of the 70 blankets listed, 24 have been delivered. The desk can see that another 50 are still needed to cover the three requests.*
+
+## Try the race
+
+From the coordinator board, expand **Can two volunteers claim one bundle?** and select **Run claim race**. The test leaves the drive totals unchanged.
+
+![A real local trial showing Mira winning the claim and Dev receiving a conflict](docs/images/race.png)
+
+One request launches two competing writes against an isolated record. Both use the [same transition function](api.mjs) as volunteer claims. The panel shows each result as **200** or **409** and measures the database client round trip. Either volunteer can win. The timing shown here comes from a local emulator.
+
+## From pickup to delivery
+
+<table>
+<tr><th>1 · Find a pickup</th><th>2 · Reserve it</th><th>3 · Confirm delivery</th></tr>
+<tr>
+<td valign="top" width="33%"><img src="docs/images/pickup.png" alt="Mira sees 12 blankets ready at Library steps" width="100%"></td>
+<td valign="top" width="33%"><img src="docs/images/reserved.png" alt="Mira owns the reservation and can see the collection deadline" width="100%"></td>
+<td valign="top" width="33%"><img src="docs/images/delivery.png" alt="After collection Mira can enter the seven-digit handover code" width="100%"></td>
+</tr>
+</table>
+
+- **Match the bundle.** With open requests for 30, 40 and 50 blankets, the desk suggests sending 12 to the shelter requesting 30. This leaves the larger requests open for bigger bundles. If no request fits, the desk suggests the largest remaining request and warns about the excess. A coordinator can override it.
+- **Recover a missed pickup.** A volunteer has 15 minutes to collect. After that, the bundle automatically appears available again. Once collected, it stays with its owner.
+- **Count a delivery once.** The assigned volunteer enters a single-use code at handoff. The desk counts blankets from delivered records, so a repeated confirmation cannot inflate the total.
 
 ## Run locally
 
-Use Node 24 and npm. Run `npm ci`, then `npm start`. Open http://127.0.0.1:4173 in three tabs. Use **desk**, **mira** and **dev** respectively. These local codes only work with the local server. Local data persists in .drive. For a fresh simulation stop the server and rename that directory.
+Use Node.js 24 and npm. The local server uses Dynalite and needs no AWS credentials.
 
-1. At the desk list 12 blankets from Library steps. For an empty board the requests are 40, 30 and 50 blankets. A 12-blanket bundle goes to Riverbend (30), the smallest request that can take the whole bundle. If none fits, the largest remaining request is suggested and a warning shows the surplus. The desk can override it and overallocate, so check quantities.
-2. Let both volunteers load the same Ready card. Claim from one tab, then try the other before the five-second refresh. If the second board refreshed already, it will show the owner instead. Use npm test for repeatable concurrent requests.
-3. The winner has 15 minutes to confirm pickup. At the desk, refresh and expand **Reveal handover code** on the In transit card. In this simulation the coordinator shares the seven digits with the receiving shelter privately. At handoff the assigned volunteer gets them from the shelter and enters them to finish delivery. Check the journey and the delivered count at the desk.
+```bash
+git clone https://github.com/Harshit-0018/-blanket-run.git blanket-run
+cd blanket-run
+npm ci
+npm start
+```
 
-## Why exactly one pickup wins
+Open [localhost:4173](http://127.0.0.1:4173) in three separate tabs. Choose a local demo role in each.
 
-React sends a command to the Node handler. In AWS the path is API Gateway HTTP API → Lambda → DynamoDB. The same handler serves the built assets and JSON API. Locally a loopback server and Dynalite run the same commands.
+| Tab | Local code | What to try |
+| --- | --- | --- |
+| Coordinator | `desk` | Create a bundle of 12 blankets at Library steps. Run the isolated race if you want to see both write results. |
+| Mira | `mira` | Claim the newly listed bundle, then confirm pickup. |
+| Dev | `dev` | Try to claim the same bundle before the five-second refresh, or see Mira listed as its owner afterward. |
 
-Each bundle has a UUID key. A claim writes the owner and timestamp when the stored state is Ready or an uncollected hold has expired. The backend evaluates the 15-minute deadline when handling a request. A read shows an expired hold as Ready even before a replacement write. This avoids deleting the donation or needing a scheduled job. Once collected, a bundle cannot expire. Reclaiming replaces the prior claim timestamp, so the journey is not a permanent audit log. DynamoDB checks the condition as part of the update. After one succeeds, stale requests get HTTP 409. Collection and delivery also require the same volunteer. Totals derive from records so repeated delivery attempts cannot increment a counter twice. A duplicate create request could create a second bundle. Refresh before retrying.
+Return to the desk, refresh and open **Reveal handover code**. In this simulation the desk privately passes the code to the shelter. Use those seven digits in Mira’s tab. Verify the delivery in **Activity** and the delivered quantity in **Shelters**.
 
-## Reproduce the race on screen
+Local records persist in `.drive`. Stop the server and rename that directory for a fresh walkthrough. The local role shortcuts are available on localhost only.
 
-On the coordinator board expand **Can two volunteers claim one bundle?** and select **Run claim race**. One server request launches two concurrent database writes through the same transition function used for volunteer claims. The display maps each write to its application status (200 or 409). Times measure the SDK calls, not browser latency. The reserved demo-race row is reused and excluded from every drive total. A per-run identifier prevents one run from claiming a different run’s test record.
+## Architecture
 
-The seven-digit code is generated on collection. Only the coordinator session can read it through the app. It is stored on the table item until a conditional delivery write checks the owner, state and code and removes it. Do not show the code, Lambda environment or in-transit database item in a recording. This demo relies on a trusted coordinator and has no per-code attempt limit.
+**Deployment target · AWS Mumbai** (`ap-south-1`). The packaged handler and infrastructure template have been checked locally. Live AWS deployment and verification are pending.
 
-## Checks
+![API Gateway routes requests to Lambda, which serves React, writes to DynamoDB under an IAM role and logs to CloudWatch](docs/images/architecture.svg)
 
-Run `npm test` for validation, access controls and 2, 10 and 100 concurrent claim attempts against an in-memory DynamoDB emulator. Each run requires one success and all other responses to be conflicts. It also rejects skipped steps, the wrong volunteer and repeat delivery. This is a correctness test, not an AWS throughput benchmark.
+[React board](main.tsx) · [Request handler](api.mjs) · [SAM template](template.yaml) · [Console packaging](console-build.mjs) · [Deployment guide](docs/deploy.md)
 
-For browser coverage install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. With a fresh local drive running, use `python browser_test.py`. The test writes one fictional delivery.
+The browser polls every five seconds, so two screens can legitimately show the same bundle as available. The API checks the drive code and derives the actor on the server. DynamoDB checks the claim condition **inside the update**, even if both screens are stale.
 
-## Deploy from the AWS console
+```mermaid
+sequenceDiagram
+    participant M as Mira
+    participant A as API handler
+    participant D as DynamoDB
+    participant V as Dev
+    par Competing claims
+        M->>A: Claim bundle
+        A->>D: Set owner to Mira if available
+    and
+        V->>A: Claim same bundle
+        A->>D: Set owner to Dev if available
+    end
+    Note over A,D: Example ordering with Mira first
+    D-->>A: Write succeeds
+    A-->>M: 200 · Pickup reserved
+    D-->>A: Condition fails
+    A-->>V: 409 · Already claimed
+    V->>A: Refresh board
+    A-->>V: Mira owns the pickup
+```
 
-1. Build from this checkout with Node 24. Run `npm ci`, `npm test`, then `npm run console`. The last command builds the frontend, embeds the compressed assets and CommonJS handler, then tests the packaged handler against Dynalite.
-2. Check AWS plan, credit coverage and billing alerts. In Mumbai (ap-south-1), open CloudFormation → Create stack → With new resources. Choose an existing template and upload **dist/BlanketRun-Mumbai.yaml**. The source template.yaml alone needs local packaging. The console stages uploads in S3.
-3. Name the stack blanket-run. Use three distinct private 24–64 character alphanumeric codes generated by a password manager. Desk is the coordinator. Mira and Dev are volunteers. Do not use AWS credentials. NoEcho masks stack parameter displays, but an administrator with Lambda configuration access can read the values.
-4. Review the permissions and resources. The stack creates a public HTTP API, Lambda, execution role, seven-day log group and on-demand DynamoDB table. API Gateway targets 10 requests per second with burst 20. Throttling is not a spending limit. Acknowledge IAM creation and the SAM transform if prompted, then submit. If you already have the stack, update its template instead.
-5. Wait for CREATE_COMPLETE. In Outputs, open Board. Use a separate tab per code and follow the walkthrough above with your private codes. Check TableName and FunctionName against DynamoDB and Lambda. Record the successful claim, conflict and final item. Run high-volume races locally only.
-6. If creation fails, inspect the first substantive CREATE_FAILED event. Keep stack IDs, account details and codes out of screenshots. After judging, delete the stack only when you no longer need the drive records. Review the S3 template object separately. Do not delete a shared bucket.
+| Transition | Guard enforced at write time |
+| --- | --- |
+| Ready → Claimed | Available, or the previous uncollected hold is at least 15 minutes old |
+| Claimed → In transit | Same owner and unexpired hold |
+| In transit → Delivered | Same owner and matching handover code. The write removes the code. |
 
-## Alternative deployment with AWS SAM CLI
+Expiry needs no background job. Reads show an expired hold as available and the next successful claim replaces the previous owner and timestamp. The journey reflects the current assignment rather than a permanent audit log.
 
-Use a signed-in shell with Node 24, AWS SAM CLI and permission to deploy CloudFormation in ap-south-1. Check credit coverage and billing alerts first. Run `bash prepare.sh` from the repository root. It stages only api.mjs and dist and uses the runtime AWS SDK. Choose three different random alphanumeric codes of at least 24 characters in the guided prompts, store privately, decline saving parameters and inspect the change set before confirming. The public HTTP endpoint serves the interface. API requests require a drive code. Never record codes or account details.
+## Test evidence
 
-Open the Board output and repeat the walkthrough. Inspect the matching table item and Lambda invocation in CloudWatch. Record the actual results before claiming deployment. To tear down after judging run `sam delete --stack-name blanket-run --region ap-south-1` and review residual artifacts and logs. Deletion removes drive data.
+| Local check | Result | Reproduce |
+| --- | --- | --- |
+| [Backend](test.mjs) | 6 passed, including expiry, access control and rejected handovers | `npm test` |
+| [Packaged Lambda](console-test.mjs) | 2 passed, covering asset integrity and the delivery workflow | `npm run console` |
+| [Browser walkthrough](browser_test.py) | Desktop and mobile flow passed, including the stale-claim conflict and shelter selection | `python browser_test.py` |
 
-This is a small private demonstration with shared persona codes stored in session storage, not individual user accounts. Keep codes private. Do not use beneficiary data. The board scans the drive every five seconds per session. Larger deployments need indexed queries, individual authentication, revocation and idempotent creation. The shelter recommendation uses outstanding quantities only. No GPS or independent recipient verification is implied.
+The concurrency tests submitted **2, 10 and 100** attempts against a fresh bundle in each run. They observed **1 winner** and **1, 9 and 99 conflicts**, respectively. These tests check correctness against Dynalite. They do not measure AWS throughput.
+
+For browser tests, install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Start a fresh local drive in one terminal and run the test in another. It creates one fictional delivery.
+
+## Scope and trade-offs
+
+The prototype uses shared demo identities. A trusted coordinator distributes the handover code, which is stored on the in-transit item. There is no per-code attempt limit or independent shelter authentication. Use fictional data only. Before a real rollout, add individual accounts, rate limits on code attempts and idempotent bundle creation. Replace full-table polling with indexed queries as the drive grows.
 
 ## Credits
 
-Harshit Singh · Winter Hacks solo entry. Based on the Blanket Run prompt from WeMakeDevs. ChatGPT with Codex assisted with planning, implementation, testing and documentation. React, Vite and Dynalite (MIT), Lucide icons (ISC and MIT), TypeScript, AWS SDK for JavaScript and Playwright (Apache 2.0). See package-lock.json and upstream packages for dependency notices.
+Solo entry based on the [WeMakeDevs Winter Hacks](https://www.wemakedevs.org/aws/winter) Blanket Run brief. ChatGPT with Codex assisted with planning, implementation, testing, documentation and deployment packaging.
 
-## Reading the board
-
-Use **Board** to filter by workflow stage or search a pickup, destination, volunteer or bundle ID. Volunteers can use **Mine** to find their assignments. **Activity** shows the complete drive in reverse chronological order. **Shelters** compares requests with pending assignments (amber) and deliveries (green). A listing reduces unmet demand immediately, but it only counts as delivered after the assigned volunteer confirms the final handoff. If a request is exceeded, the form warns the desk and the shelter panel reports the extra quantity.
+React, Vite and Dynalite (MIT) · Lucide icons (ISC and MIT) · TypeScript, AWS SDK for JavaScript and Playwright (Apache 2.0). See [dependency versions](package-lock.json) and upstream license notices.
