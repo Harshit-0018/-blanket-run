@@ -325,3 +325,26 @@ button, summary, .icon {min-height: 44px}
   .welcome .intro p {display: none}
   .workspace .account small {display: block}
 }
+
+.driveMode {display: grid; grid-template-columns: 1fr 1fr; gap: 4px; border-radius: 12px; background: #eef4f0; padding: 4px}
+.driveMode button {background: transparent; color: var(--muted); padding: 8px 4px; font-size: 13px}
+.driveMode button[aria-pressed=true] {background: white; color: var(--green); box-shadow: 0 1px 5px #143e3020}
+.driveChoice {padding: 12px 16px; border-radius: 12px; background: var(--mint); font-size: 14px}
+.driveChoice button {text-decoration: underline; padding: 0}
+.workspaceNote {display: flex; gap: 4px 12px; align-items: center; flex-wrap: wrap; margin-top: 14px; color: var(--green); font-size: 13px}
+.workspaceNote + .hero {margin-top: 12px}
+.workspaceNote + .ops {padding-top: 12px}
+.welcome .rolePicker {padding: clamp(22px, 4vw, 48px); gap: 16px}
+@media (max-width: 650px) {
+  .welcome .rolePicker {padding: 16px; gap: 12px}
+  .rolePicker .driveMode + p {margin-top: 0}
+}
+
+.tour {margin: 10px 0 0; padding: 0 16px; background: #fff; border: 1px solid var(--line); border-radius: 12px; font-size: 14px}
+.tour summary {color: var(--green); justify-content: start; font-weight: 700}
+.tour summary svg:last-child {margin-left: auto}
+.tour[open] summary svg:first-child {transform: none}
+.tour ol {margin: 0; padding: 4px 0 0 20px}
+.tour li + li {margin-top: 6px}
+.tour p {padding-bottom: 14px}
+.tour + .hero {margin-top: 12px}

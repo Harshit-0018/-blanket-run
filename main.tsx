@@ -1,3 +1,4 @@
+import { currentDrive, pinnedDrive, enterDrive, forgetDrive, type Mode } from "./workspace";
 import Hills from "./Hills";
 import {
   LayoutDashboard, ClipboardList, Map as MapIcon, ChartColumn, Snowflake,
@@ -86,6 +87,26 @@ const demoRoles = [
 ];
 
 function App() {
+  const [drive, setDrive] = useState(currentDrive);
+  const [mode, setMode] = useState<Mode>("sample");
+  const [fresh, setFresh] = useState(false);
+  function chooseMode(next: Mode) {
+    setMode(next);
+    setFresh(true);
+  }
+  async function join(id: string) {
+    B(true);
+    M("");
+    try {
+      const joined = await enterDrive(mode, fresh);
+      setDrive(joined);
+      setFresh(false);
+      await sync(undefined, false, id, joined.workspace);
+    } catch (e) {
+      M(e instanceof Error ? e.message : "Please retry.");
+      B(false);
+    }
+  }
   const [working, setWorking] = useState<{action?: string; id?: string; shelter?: number}>({});
   const [failedDelivery, setFailedDelivery] = useState("");
   const [targets, setTargets] = useState(defaults);
@@ -96,7 +117,7 @@ function App() {
   } | null>(null);
   const consume = useRef<((n: number) => void) | null>(null);
   const [manual, setManual] = useState(false);
-  const [role, setRole] = useState(() => demoRoles.find(r => r.id === sessionStorage.demoRole)?.id ?? ""),
+  const [role, setRole] = useState(() => pinnedDrive() ? demoRoles.find(r => r.id === sessionStorage.demoRole)?.id ?? "" : ""),
     [actor, A] = useState(""),
     [items, I] = useState<Bundle[]>([]),
     [msg, M] = useState(""),
@@ -158,7 +179,8 @@ function App() {
   );
   const largest = needs.indexOf(Math.max(...needs));
   const done = sum(items.filter((b) => b.state === "Delivered"));
-  async function sync(data?: object, quiet = false, selected = role) {
+  async function sync(data?: object, quiet = false, selected = role, workspace = drive?.workspace ?? "") {
+    if (!workspace) return;
     const n = ++seq.current;
     let wrote = false;
     if (!quiet) {
@@ -171,15 +193,16 @@ function App() {
       const res = await fetch("/api", {
         method: body ? "POST" : "GET",
         headers: {
-          "x-demo-role": selected,
+          "x-workspace": workspace, "x-demo-role": selected,
           "content-type": "application/json",
         },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(8000),
       });
-      if (res.status === 401 && n === seq.current) {
-        A("");
-        sessionStorage.removeItem("demoRole");
+      if ((res.status === 401 || res.status === 410) && n === seq.current) {
+        forgetDrive(workspace);
+        window.location.replace(location.pathname + "?expired=1");
+        throw Error("This drive ended.");
       }
       const json = await res.json();
       if (res.status === 409) {
@@ -189,7 +212,7 @@ function App() {
 
         const fresh = await fetch("/api", {
           signal: AbortSignal.timeout(8000),
-          headers: { "x-demo-role": selected },
+          headers: { "x-workspace": workspace, "x-demo-role": selected },
         }).then((r) => r.json());
         if (fresh.items && seq.current === n) {
           if (body && "action" in body && body.action === "release") {
@@ -326,6 +349,10 @@ function App() {
   }
   useEffect(() => {
     sessionStorage.removeItem("drive");
+    if (new URLSearchParams(location.search).has("expired")) {
+      M("This demo ended. Choose a role to start again.");
+      window.history.replaceState(null, "", location.pathname);
+    }
     if (role) void sync();
   }, []);
   useEffect(() => {
@@ -613,23 +640,52 @@ function App() {
             <section className="rolePicker" aria-labelledby="choose-role">
               <HandHeart aria-hidden="true" />
               <h2 id="choose-role">Choose your role</h2>
-              <p>Explore the shared demo. Use fictional data only.</p>
+              {drive && !fresh ? (
+                <div className="driveChoice">
+                  <strong>Resume {drive.mode === "sample" ? "sample" : "practice"} drive · {drive.workspace.slice(0, 6)}</strong>
+                  <button type="button" className="link" onClick={() => chooseMode("sample")}>Start a new drive</button>
+                </div>
+              ) : (
+                <>
+                  <div className="driveMode" role="group" aria-label="Starting data">
+                    <button aria-pressed={mode === "sample"} onClick={() => chooseMode("sample")}>Sample drive</button>
+                    <button aria-pressed={mode === "empty"} onClick={() => chooseMode("empty")}>Empty drive</button>
+                  </div>
+                  <p>{mode === "sample" ? "Try four fictional pickups, including a delivery that needs rerouting." : "Start as Coordinator to list your first pickup."}</p>
+                  {drive && <button className="link" onClick={() => setFresh(false)}>Back to current drive</button>}
+                </>
+              )}
               {message}
               <div className="roleChoices">
                 {demoRoles.map(({ id, name, hint, icon: Icon }) => (
                   <button key={id} type="button" disabled={busy}
-                    aria-label={name} onClick={() => sync(undefined, false, id)}>
+                    aria-label={name} onClick={() => join(id)}>
                     <Icon aria-hidden="true" />
                     <div><strong>{name}</strong><small>{hint}</small></div>
                     <ArrowRight aria-hidden="true" />
                   </button>
                 ))}
               </div>
-              <small>Start as Coordinator to list a bundle. Open another tab to try a volunteer role.</small>
+              <small>Open this page in another tab to share the drive. Each drive lasts 24 hours. Use fictional data only.</small>
             </section>
           </div>
         ) : (
           <>
+            <div className="workspaceNote">
+              <strong>{drive?.mode === "sample" ? "Sample drive" : "Practice drive"} · {drive?.workspace.slice(0, 6)}</strong>
+              <small>Fictional data · Ends {fmt((drive?.expiresAt ?? 0) * 1000)} IST</small>
+            </div>
+            {page === "Board" && drive?.mode === "sample" && (
+              <details className="tour">
+                <summary><HandHeart /> Quick walkthrough · Sample drive <ChevronDown /></summary>
+                <ol>
+                  <li>As Coordinator, find West Gate. Riverbend has room for only six of the 18 blankets. Confirm the suggested reroute.</li>
+                  <li>Open this page in another tab and choose Dev. Acknowledge the new destination.</li>
+                  <li>Reveal the new handover code in the coordinator tab. Enter it as Dev, then check Impact.</li>
+                </ol>
+                <p>For a pickup race, open Mira and Dev in two tabs and claim Library steps. To replay, choose Switch role, then Start a new drive.</p>
+              </details>
+            )}
             {special ? (
               <>
                 {offline && <p role="status" className="network">Connection interrupted. Showing the last synced drive.</p>}

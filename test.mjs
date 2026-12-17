@@ -3,10 +3,15 @@ import assert from "node:assert/strict";
 import { local } from "./local.mjs";
 const { handler, server } = await local(true);
 after(() => server.close());
+const openDrive = async () => JSON.parse((await handler({
+  rawPath: "/api/workspaces", body: JSON.stringify({ mode: "empty" }),
+  requestContext: { http: { method: "POST" } },
+})).body).workspace;
+const workspace = await openDrive();
 const call = (key, data) =>
   handler({
     rawPath: "/api",
-    headers: { "x-demo-role": key },
+    headers: { "x-demo-role": key, "x-workspace": workspace },
     body: JSON.stringify(data),
     requestContext: { http: { method: data ? "POST" : "GET" } },
   });

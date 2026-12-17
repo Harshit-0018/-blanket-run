@@ -1,0 +1,100 @@
+import {test, after} from "node:test";
+import assert from "node:assert/strict";
+import {local} from "./local.mjs";
+import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { DynamoDBDocumentClient, QueryCommand } from "@aws-sdk/lib-dynamodb";
+
+const {handler,server} = await local(true);
+const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+after(()=>{db.destroy();server.close()});
+
+async function send(workspace, role, body, expected = 200, path = "/api") {
+  const r = await handler({
+    rawPath: path, headers: {"x-workspace": workspace,"x-demo-role": role},
+    requestContext: {http:{method: body ? "POST" : "GET"}},
+    body: JSON.stringify(body),
+  });
+  assert.equal(r.statusCode,expected,r.body);
+  return JSON.parse(r.body);
+}
+const open = (mode = "sample", status = 201) => send(null,null,{mode},status,"/api/workspaces");
+const board = (id,role="desk") => send(id,role);
+test("no implicit shared board, unknown handles and invalid modes fail", async()=>{
+  await send(undefined,"desk",undefined,401);
+  await send(crypto.randomUUID(),"desk",undefined,410);
+  await open("other",400);
+});
+test("two workspaces isolate reads, capacity, writes, races and listings",async()=>{
+  const [a,b] = await Promise.all([open("empty"),open("empty")]);
+  assert.notEqual(a.workspace,b.workspace);
+  const listing = {action:"create",qty:4,pickup:"West Gate",shelter:0,requestId:crypto.randomUUID()};
+  const first = await send(a.workspace,"desk",listing,201);
+  assert.equal((await board(b.workspace)).items.length,0);
+  const second = await send(b.workspace,"desk",listing,201);
+  assert.notEqual(first.id,second.id);
+  await send(b.workspace,"dev",{action:"claim",id:first.id,workspace:a.workspace},409);
+  await send(b.workspace,"desk",{action:"request",shelter:1,qty:5,revision:1});
+  await Promise.all([a,b].map(d=>send(d.workspace,"desk",{action:"race"})));
+  const snapshot=await board(a.workspace);
+  assert.deepEqual(snapshot.targets,[40,30,50]);
+  assert.deepEqual(snapshot.items,[first]);
+  assert.equal(snapshot.revision,1);
+});
+test("sample supports real owner, reroute, acknowledgment, PIN rotation and delivery",async()=>{
+  const {workspace:id}=await open();
+  const start=await board(id);
+  assert.deepEqual(start.items.map(x=>x.state),["Ready","Claimed","In transit","Delivered"]);
+  const [ready,held,trip]=start.items;
+  assert(!JSON.stringify(start).includes(id));
+  const dev=await board(id,"dev");
+  assert(!dev.items.some(x=>x.pin||x.handoffCode));
+  await send(id,"dev",{action:"collect",id:held.id,reservation:held.reservation},409);
+  await send(id,"mira",{action:"collect",id:held.id,reservation:held.reservation});
+  await send(id,"dev",{action:"claim",id:ready.id});
+  const moved=await send(id,"desk",{action:"reroute",id:trip.id,revision:0,shelter:0});
+  assert.notEqual(moved.pin,trip.pin);
+  const cmd={action:"deliver",routeId:moved.routeId,id:trip.id,pin:moved.pin};
+  await send(id,"dev",cmd,409);
+  await send(id,"dev",{action:"ack",id:trip.id,routeId:moved.routeId});
+  await send(id,"dev",{...cmd,pin:trip.pin},409);
+  await send(id,"dev",cmd);
+  assert.equal((await board(id)).items.filter(x=>x.state==="Delivered").length,2);
+});
+test("all rows have one expiry and an expired session cannot read or write before TTL deletes it",async t=>{
+  const {workspace,expiresAt}=await open();
+  await send(workspace,"desk",{action:"race"});
+  await send(workspace,"desk",{action:"create",pickup:"West Gate",qty:3,shelter:0},201);
+  const {Items}=await db.send(new QueryCommand({TableName:"Sessions",KeyConditionExpression:"#w = :w",ExpressionAttributeNames:{"#w":"workspace"},ExpressionAttributeValues:{":w":workspace}}));
+  assert.equal(Items.length,7);
+  assert(Items.every(x=>x.expiresAt===expiresAt));
+  t.mock.method(Date,"now",()=>expiresAt*1000);
+  await send(workspace,"desk",undefined,410);
+  await send(workspace,"desk",{action:"race"},410);
+});
+
+test("browser tabs share a default drive, preserve their own drive and recover after expiry", async t => {
+  const {currentDrive, enterDrive, forgetDrive} = await import("./workspace.ts");
+  function store() {
+    const entries = new Map();
+    return {getItem:k=>entries.get(k), setItem:(k,v)=>entries.set(k,v), removeItem:k=>entries.delete(k)};
+  }
+  const tabA=store(), tabB=store();
+  globalThis.sessionStorage=tabA;
+  globalThis.localStorage=store();
+  const fetch = globalThis.fetch;
+  t.mock.method(globalThis,"fetch",async (url,opts)=>{
+    if (url !== "/api/workspaces") return fetch(url,opts);
+    return Response.json(await open(JSON.parse(opts.body).mode),{status:201});
+  });
+  const first=await enterDrive("sample",false);
+  globalThis.sessionStorage=tabB;
+  assert.deepEqual(await enterDrive("sample",false),first);
+  const next=await enterDrive("empty",true);
+  assert.notEqual(first.workspace,next.workspace);
+  globalThis.sessionStorage=tabA;
+  assert.deepEqual(currentDrive(),first);
+  forgetDrive(first.workspace);
+  assert.deepEqual(currentDrive(),next);
+  t.mock.method(Date,"now",()=>next.expiresAt*1000);
+  assert.equal(currentDrive(),null);
+});

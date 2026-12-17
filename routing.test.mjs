@@ -4,23 +4,22 @@ import { local } from "./local.mjs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
-  ScanCommand,
-  DeleteCommand,
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
 const { handler, server } = await local(true);
 after(() => server.close());
 const db = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-const TableName = "Run";
-beforeEach(async () => {
-  const { Items } = await db.send(new ScanCommand({ TableName }));
-  for (const { id } of Items)
-    await db.send(new DeleteCommand({ TableName, Key: { id } }));
-});
+const openDrive = async () => JSON.parse((await handler({
+  rawPath: "/api/workspaces", body: JSON.stringify({ mode: "empty" }),
+  requestContext: { http: { method: "POST" } },
+})).body).workspace;
+const TableName = "Sessions";
+let workspace;
+beforeEach(async () => { workspace = await openDrive(); });
 async function send(key, data, status = 200) {
   const r = await handler({
     rawPath: "/api",
-    headers: { "x-demo-role": key },
+    headers: { "x-demo-role": key, "x-workspace": workspace },
     body: JSON.stringify(data),
     requestContext: { http: { method: data ? "POST" : "GET" } },
   });
@@ -161,7 +160,7 @@ test("legacy UUID holds release by timestamp and legacy trips can move", async (
     new PutCommand({
       TableName,
       Item: {
-        id,
+        workspace, id,
         claimed,
         created: claimed,
         state: "Claimed",

@@ -13,14 +13,14 @@ export async function local(memory = false) {
     AWS_ACCESS_KEY_ID: "local",
     AWS_SECRET_ACCESS_KEY: "local",
     AWS_ENDPOINT_URL_DYNAMODB: "http://127.0.0.1:" + server.address().port,
-    DEMO_TABLE: "Run",
+    SESSION_TABLE: "Sessions",
   });
   try {
     await new DynamoDBClient().send(
       new CreateTableCommand({
-        TableName: "Run",
-        AttributeDefinitions: [{ AttributeName: "id", AttributeType: "S" }],
-        KeySchema: [{ AttributeName: "id", KeyType: "HASH" }],
+        TableName: "Sessions",
+        AttributeDefinitions: [{ AttributeName: "workspace", AttributeType: "S" }, { AttributeName: "id", AttributeType: "S" }],
+        KeySchema: [{ AttributeName: "workspace", KeyType: "HASH" }, { AttributeName: "id", KeyType: "RANGE" }],
         ProvisionedThroughput: { ReadCapacityUnits: 5, WriteCapacityUnits: 5 },
       }),
     );

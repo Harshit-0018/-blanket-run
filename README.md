@@ -4,15 +4,15 @@
 
 [Open the AWS demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Verified AWS walkthrough](#verified-aws-walkthrough) · [Field guide](docs/field-guide.md) · [Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
 
-**Judges:** Choose **Coordinator**, **Mira** or **Dev** with one click. Start as Coordinator, list a bundle, then open another tab as Mira to claim it. Select **Switch role** to change roles. The seven-digit handover code is only for delivery.
+**Judges:** Choose **Coordinator** to open a sample drive. At West Gate, 18 blankets are heading to a shelter with space for only six. Reroute the trip, open a second tab as **Dev**, acknowledge the new destination and complete the handoff. The board includes a quick walkthrough. Choose **Empty drive** to build a scenario from scratch.
 
-This version is a public simulation. Anyone can choose any role and edit shared demo records. Use fictional data only. If the hosted link asks for a drive code, it still runs the previous release. [Run this version locally](#run-locally) or [update the stack](docs/deploy.md).
+Every browser profile gets an isolated 24-hour workspace. Open the same site in another tab in that profile to share records with a different role. **Switch role → Start a new drive** creates a fresh workspace without erasing another tab's drive. Compare the short drive labels before testing. Use fictional data only. All roles are public within the workspace. If the hosted version lacks these controls, [run locally](#run-locally) or [update the stack](docs/deploy.md).
 
 Two volunteers see the same stack of blankets at the library. Both tap **Claim pickup** before either screen refreshes. Who should leave for the library? Blanket Run lets the database decide in a single write, then keeps the collection desk informed until the blankets reach a shelter.
 
 ![Coordinator dashboard showing 70 blankets listed, 24 delivered and one open pickup at Library steps](docs/images/board.png)
 
-*Local demonstration with fictional records. Of the 70 blankets listed, 24 have been delivered. The desk can see that another 50 are still needed to cover the three requests.*
+*Local demonstration with fictional records. The screenshot shows an earlier scenario. In the new sample, Riverbend has an incoming surplus, so unmet requests elsewhere remain visible.*
 
 ## When plans change
 
@@ -87,7 +87,7 @@ npm ci
 npm start
 ```
 
-Open [localhost:4173](http://127.0.0.1:4173) in three separate tabs. Choose a local demo role in each.
+Open [localhost:4173](http://127.0.0.1:4173). Select **Empty drive** and **Coordinator** first. Open two more tabs in the same browser profile for Mira and Dev.
 
 | Tab | What to try |
 | --- | --- |
@@ -147,11 +147,12 @@ A second desk can change demand while the first is reviewing it. The API checks 
 
 ## Test evidence
 
-[Live AWS results](#verified-aws-walkthrough) · **25 automated checks passed locally**. The updated browser walkthrough awaits verification.
+[Live AWS results](#verified-aws-walkthrough) · **30 automated checks passed locally**. The updated browser walkthrough awaits verification.
 
 | Local check | Result | Reproduce |
 | --- | --- | --- |
 | [Backend](test.mjs) | 13 passed, including passwordless role selection, reservation release, hold expiry, rejected handovers, duplicate retries and competing listings | `npm test` |
+| [Workspaces](session.test.mjs) | 5 passed, covering isolation, sample workflows, expiry and tab sharing | `npm test` |
 | [Routing](routing.test.mjs) | 7 passed, covering capacity contention, competing delivery, acknowledgment, code rotation and legacy records | `npm test` |
 | [Planning and impact](relief.test.mjs) | 3 passed, including 72 stock, demand and capacity combinations, ranking and capped coverage | `npm test` |
 | [Packaged Lambda](console-test.mjs) | 2 passed, covering asset integrity and the delivery workflow | `npm run console` |
@@ -171,7 +172,7 @@ Dynalite lacks transactions, so the single-process local server queues these wri
 
 ## Scope and trade-offs
 
-The prototype uses shared demo identities. A trusted coordinator distributes the handover code, which is stored on the in-transit item. There is no per-code attempt limit or independent shelter authentication. Use fictional data only. Before a real rollout, add individual accounts and rate limits on code attempts. Replace full-table polling with indexed queries as the drive grows.
+The prototype uses shared demo identities. A trusted coordinator distributes the handover code, which is stored on the in-transit item. There is no per-code attempt limit or independent shelter authentication. Use fictional data only. Before a real rollout, add individual accounts and rate limits on code attempts. The API queries a single workspace partition. Treat the workspace handle as a bearer secret. The server rejects expired drives immediately. DynamoDB TTL removes records asynchronously. Local Dynalite retains inaccessible expired rows until local data is cleared.
 
 ## Credits
 

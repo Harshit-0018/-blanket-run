@@ -14,10 +14,15 @@ after(async () => {
   await rm("dist/index.cjs", { force: true });
 });
 const { handler } = await import("./dist/index.cjs");
+const openDrive = async () => JSON.parse((await handler({
+  rawPath: "/api/workspaces", body: JSON.stringify({ mode: "empty" }),
+  requestContext: { http: { method: "POST" } },
+})).body).workspace;
+const workspace = await openDrive();
 const request = (rawPath, key, body) =>
   handler({
     rawPath,
-    headers: { "x-demo-role": key },
+    headers: { "x-demo-role": key, "x-workspace": workspace },
     body: JSON.stringify(body),
     requestContext: { http: { method: body ? "POST" : "GET" } },
   });

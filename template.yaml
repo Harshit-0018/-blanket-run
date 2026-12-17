@@ -19,6 +19,19 @@ Resources:
         - {AttributeName: id, AttributeType: S}
       KeySchema:
         - {AttributeName: id, KeyType: HASH}
+  Sessions:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: workspace, AttributeType: S}
+        - {AttributeName: id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: workspace, KeyType: HASH}
+        - {AttributeName: id, KeyType: RANGE}
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
   Gateway:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -35,12 +48,12 @@ Resources:
       MemorySize: 256
       Environment:
         Variables:
-          DEMO_TABLE: !Ref JudgeBundles
+          SESSION_TABLE: !Ref Sessions
       Policies:
         - Statement:
             - Effect: Allow
-              Action: ['dynamodb:GetItem','dynamodb:Scan','dynamodb:PutItem','dynamodb:UpdateItem']
-              Resource: !GetAtt JudgeBundles.Arn
+              Action: ['dynamodb:GetItem','dynamodb:Query','dynamodb:PutItem','dynamodb:UpdateItem']
+              Resource: !GetAtt Sessions.Arn
       Events:
         Home:
           Type: HttpApi
@@ -61,7 +74,7 @@ Resources:
       RetentionInDays: 7
 Outputs:
   TableName:
-    Value: !Ref JudgeBundles
+    Value: !Ref Sessions
   FunctionName:
     Value: !Ref Drive
   Board:

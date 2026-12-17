@@ -3,14 +3,14 @@ import { readAsset } from "./assets.mjs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
-  ScanCommand,
+  QueryCommand,
   GetCommand,
   TransactWriteCommand,
   UpdateCommand,
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
 
-const table = process.env.DEMO_TABLE;
+const table = process.env.SESSION_TABLE;
 const db = DynamoDBDocumentClient.from(
   new DynamoDBClient({ region: process.env.AWS_REGION || "ap-south-1" }),
 );
@@ -27,14 +27,17 @@ const error = (code, message) => reply(code, { message });
 const hold = 15 * 60 * 1000;
 const trialId = "demo-race";
 
-async function readBoard() {
+async function readBoard({ workspace }) {
   let cursor,
     items = [];
   do {
     const page = await db.send(
-      new ScanCommand({
+      new QueryCommand({
         TableName: table,
         ConsistentRead: true,
+        KeyConditionExpression: "#w = :w",
+        ExpressionAttributeNames: { "#w": "workspace" },
+        ExpressionAttributeValues: { ":w": workspace },
         ExclusiveStartKey: cursor,
       }),
     );
@@ -45,16 +48,53 @@ async function readBoard() {
   return items;
 }
 const configId = "drive-capacity";
-async function capacity() {
+async function capacity(workspace) {
   const { Item } = await db.send(
     new GetCommand({
       TableName: table,
-      Key: { id: configId },
+      Key: { workspace, id: configId },
       ConsistentRead: true,
     }),
   );
-  return Item ?? { id: configId, revision: 0, targets: [40, 30, 50] };
+  return Item;
 }
+// A fresh, unguessable workspace key is issued only after all rows are written.
+// Expiry is enforced on reads and writes independently of DynamoDB TTL cleanup.
+async function openWorkspace(mode) {
+  if (mode !== "sample" && mode !== "empty")
+    return error(400, "Choose a sample or empty drive.");
+  const now = Date.now();
+  const scope = { workspace: randomUUID(), expiresAt: Math.floor(now / 1000) + 86400 };
+  const ago = minutes => now - minutes * 60000;
+  const items = [{
+    id: configId, revision: 0, targets: [40, 30, 50], mode,
+  }];
+  if (mode === "sample") {
+    items.push(
+      { pickup: "Library steps", shelter: 2, qty: 12, state: "Ready", created: ago(2) },
+      { pickup: "Student Centre", shelter: 0, qty: 16, state: "Claimed",
+        volunteer: "Mira", created: ago(12), claimed: ago(4), reservation: randomUUID() },
+      { pickup: "West Gate", shelter: 1, qty: 18, state: "In transit",
+        volunteer: "Dev", created: ago(30), claimed: ago(24), collected: ago(20),
+        handoffCode: String(randomInt(10000000)).padStart(7, "0") },
+      { pickup: "Hostel B courtyard", shelter: 1, qty: 24, state: "Delivered",
+        volunteer: "Mira", created: ago(88), claimed: ago(80), collected: ago(74),
+        delivered: ago(52) },
+    );
+    // Riverbend has 24 delivered and room for 6. An incoming load needs review.
+  }
+  const writes = items.map(item => ({
+    Put: { TableName: table, Item: { id: randomUUID(), ...item, ...scope },
+      ConditionExpression: "attribute_not_exists(id)" },
+  }));
+  if (localOnly) {
+    for (const { Put } of writes) await db.send(new PutCommand(Put));
+  } else {
+    await db.send(new TransactWriteCommand({ TransactItems: writes }));
+  }
+  return reply(201, { ...scope, mode });
+}
+const localOnly = process.env.LOCAL_DYNALITE === "1" && !process.env.AWS_LAMBDA_FUNCTION_NAME;
 const changed = () =>
   error(409, "The drive changed. Review current requests and assignments.");
 const conflict = (e) =>
@@ -64,31 +104,22 @@ const conflict = (e) =>
     "TransactionConflictException",
   ].includes(e.name);
 
-// Read the revision BEFORE scanning. Every change to assigned quantities or
+// Read the revision BEFORE querying. Every change to assigned quantities or
 // requests advances it in the same transaction as the affected bundle.
 async function save(config, write) {
   const put = {
     TableName: table,
     Item: { ...config, revision: config.revision + 1 },
-    ConditionExpression: config.revision
-      ? "#v = :v"
-      : "attribute_not_exists(id)",
-    ...(config.revision
-      ? {
-          ExpressionAttributeNames: { "#v": "revision" },
-          ExpressionAttributeValues: { ":v": config.revision },
-        }
-      : {}),
+    ConditionExpression: "#v = :v",
+    ExpressionAttributeNames: { "#v": "revision" },
+    ExpressionAttributeValues: { ":v": config.revision },
   };
 
-  if (
-    process.env.LOCAL_DYNALITE === "1" &&
-    !process.env.AWS_LAMBDA_FUNCTION_NAME
-  ) {
+  if (localOnly) {
     // Single-process local emulator lacks transactions. Serialize capacity
     // mutations and check the same revision before the conditional bundle put.
     const run = localQueue.then(async () => {
-      if ((await capacity()).revision !== config.revision)
+      if ((await capacity(config.workspace)).revision !== config.revision)
         throw Object.assign(new Error(), {
           name: "ConditionalCheckFailedException",
         });
@@ -106,9 +137,8 @@ async function save(config, write) {
 let localQueue = Promise.resolve();
 const assignedTo = (items, i) =>
   items.reduce((n, b) => n + (b.shelter === i ? b.qty : 0), 0);
-async function dispatch({ action, id, shelter, qty, revision, routeId }, time) {
+async function dispatch(config, { action, id, shelter, qty, revision, routeId }, time) {
   if (![0, 1, 2].includes(shelter)) return error(400, "Choose a shelter.");
-  const config = await capacity();
   if (revision !== config.revision) return changed();
   if (action === "request") {
     if (!Number.isSafeInteger(qty) || qty < 0 || qty > 99999)
@@ -117,7 +147,7 @@ async function dispatch({ action, id, shelter, qty, revision, routeId }, time) {
     await save(config);
     return reply(200, { requestUpdated: true });
   }
-  const items = await readBoard();
+  const items = await readBoard(config);
   const b = items.find((x) => x.id === id);
   if (
     !b ||
@@ -160,12 +190,12 @@ async function dispatch({ action, id, shelter, qty, revision, routeId }, time) {
   });
   return reply(200, view(moved, people[0], time));
 }
-async function acknowledge({ id, routeId }, actor, time) {
+async function acknowledge(workspace, { id, routeId }, actor, time) {
   if (typeof routeId !== "string" || !routeId) return changed();
   const result = await db.send(
     new UpdateCommand({
       TableName: table,
-      Key: { id },
+      Key: { workspace, id },
       ConditionExpression:
         "#s = :moving AND volunteer = :actor AND routeId = :route AND attribute_not_exists(acknowledged)",
       UpdateExpression: "SET acknowledged = :now",
@@ -183,6 +213,7 @@ async function acknowledge({ id, routeId }, actor, time) {
 }
 
 async function listBundle(
+  config,
   {
     pickup,
     qty,
@@ -196,8 +227,7 @@ async function listBundle(
 ) {
   if (typeof requestId !== "string" || !/^[a-f0-9-]{36}$/i.test(requestId))
     return error(400, "Invalid listing identifier.");
-  const config = await capacity();
-  const all = await readBoard();
+  const all = await readBoard(config);
   const rows = all.filter((b) => (b.origin ?? b.shelter) === shelter);
   const same = rows.find((b) => b.requestId === requestId);
   if (same) {
@@ -238,10 +268,12 @@ async function listBundle(
     );
   const slot = slots.length;
   const id = createHash("sha256")
-    .update("bundle/" + shelter + "/" + slot)
+    .update(config.workspace + "/bundle/" + shelter + "/" + slot)
     .digest("hex")
     .slice(0, 32);
   const item = {
+    workspace: config.workspace,
+    expiresAt: config.expiresAt,
     id,
     slot,
     requestId,
@@ -260,7 +292,7 @@ async function listBundle(
     return reply(201, view(item, people[0], created));
   } catch (e) {
     if (!conflict(e)) throw e;
-    const saved = (await readBoard()).find((b) => b.id === id);
+    const saved = (await readBoard(config)).find((b) => b.id === id);
     if (
       saved?.requestId === requestId &&
       saved.qty === qty &&
@@ -274,7 +306,7 @@ async function listBundle(
   }
 }
 function view(item, actor, now) {
-  const { handoffCode: pin, slot, requestId, ...b } = item;
+  const { workspace, expiresAt, handoffCode: pin, slot, requestId, ...b } = item;
   if (b.state === "Claimed") {
     if (b.claimed + hold <= now) {
       b.state = "Ready";
@@ -299,11 +331,11 @@ function matchHold({ reservation, claimed }) {
     identity: legacy ? claimed : reservation,
   };
 }
-async function release({ id }, actor, time, match) {
+async function release(workspace, { id }, actor, time, match) {
   const result = await db.send(
     new UpdateCommand({
       TableName: table,
-      Key: { id },
+      Key: { workspace, id },
       ConditionExpression:
         "#s = :held AND volunteer = :actor AND claimed > :cutoff AND " +
         match.condition,
@@ -322,7 +354,7 @@ async function release({ id }, actor, time, match) {
   );
   return reply(200, view(result.Attributes, actor, time));
 }
-async function transition(id, action, actor, time, pin, trial, routeId, match) {
+async function transition(workspace, id, action, actor, time, pin, trial, routeId, match) {
   const claim = action === "claim",
     collect = action === "collect";
   const values = {
@@ -359,7 +391,7 @@ async function transition(id, action, actor, time, pin, trial, routeId, match) {
   const result = await db.send(
     new UpdateCommand({
       TableName: table,
-      Key: { id },
+      Key: { workspace, id },
       ConditionExpression: condition,
       UpdateExpression: update,
       ExpressionAttributeNames: {
@@ -373,12 +405,12 @@ async function transition(id, action, actor, time, pin, trial, routeId, match) {
   return result.Attributes;
 }
 // Race only against a reserved record. A nonce prevents two demos mixing winners.
-async function runRace() {
+async function runRace({ workspace, expiresAt }) {
   const trial = randomUUID();
   await db.send(
     new PutCommand({
       TableName: table,
-      Item: { id: trialId, state: "Ready", trial },
+      Item: { workspace, expiresAt, id: trialId, state: "Ready", trial },
     }),
   );
   const results = await Promise.all(
@@ -386,7 +418,7 @@ async function runRace() {
       const start = performance.now();
       let status = 200;
       try {
-        await transition(trialId, "claim", name, Date.now(), null, trial);
+        await transition(workspace, trialId, "claim", name, Date.now(), null, trial);
       } catch (e) {
         if (e.name !== "ConditionalCheckFailedException") throw e;
         status = 409;
@@ -402,6 +434,13 @@ export async function handler(event) {
   const path = event.rawPath,
     method = event.requestContext.http.method;
   try {
+    if (path === "/api/workspaces" && method === "POST") {
+      if (!table) return error(503, "Demo storage is not configured.");
+      let mode;
+      try { mode = JSON.parse(event.body)?.mode; }
+      catch { return error(400, "Invalid JSON"); }
+      return await openWorkspace(mode);
+    }
     if (path != "/api") {
       const name = path === "/" ? "index.html" : path.slice(1);
       if (
@@ -427,13 +466,19 @@ export async function handler(event) {
     if (!table) return error(503, "Demo storage is not configured.");
     const actor = roles.get(event.headers?.["x-demo-role"]);
     if (!actor) return error(401, "Choose a demo role.");
+    const workspace = event.headers?.["x-workspace"];
+    if (typeof workspace !== "string" || !/^[a-f0-9-]{36}$/.test(workspace))
+      return error(401, "Open a demo drive first.");
+    let config = await capacity(workspace);
+    if (!config || config.expiresAt <= Math.floor(Date.now() / 1000))
+      return error(410, "This demo ended. Choose a new drive.");
     if (method === "GET") {
-      let config = await capacity();
       let items;
-      // Retry a scan that crossed a listing, request change or reroute.
+      // Retry a query that crossed a listing, request change or reroute.
       for (let attempt = 0; ; attempt++) {
-        items = await readBoard();
-        const latest = await capacity();
+        items = await readBoard(config);
+        const latest = await capacity(workspace);
+        if (!latest) return error(410, "This demo ended. Choose a new drive.");
         if (latest.revision === config.revision) break;
         if (attempt >= 2) return changed();
         config = latest;
@@ -471,15 +516,15 @@ export async function handler(event) {
         ![0, 1, 2].includes(shelter)
       )
         return error(400, "Check pickup, shelter and quantity (1–200).");
-      return await listBundle(input, time);
+      return await listBundle(config, input, time);
     }
     if (action === "request" || action === "reroute")
       return actor === people[0]
-        ? await dispatch(input, time)
+        ? await dispatch(config, input, time)
         : error(403, "Coordinator only");
     if (action === "race")
       return actor === people[0]
-        ? await runRace()
+        ? await runRace(config)
         : error(403, "Coordinator only");
     if (actor === people[0]) return error(403, "Volunteer only");
     if (
@@ -494,16 +539,17 @@ export async function handler(event) {
       (typeof input.pin !== "string" || !/^\d{7}$/.test(input.pin))
     )
       return error(400, "Enter the seven-digit handover code.");
-    if (action === "ack") return await acknowledge(input, actor, time);
+    if (action === "ack") return await acknowledge(workspace, input, actor, time);
     try {
       const held = action === "release" || action === "collect";
       const match = held ? matchHold(input) : null;
       if (held && !match) return error(409, "Reservation changed. Check the board.");
-      if (action === "release") return await release(input, actor, time, match);
+      if (action === "release") return await release(workspace, input, actor, time, match);
       return reply(
         200,
         view(
           await transition(
+            workspace,
             id,
             action,
             actor,
