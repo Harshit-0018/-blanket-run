@@ -26,6 +26,13 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:4173/ >/dev/null
+          python sample_test.py
           python browser_test.py
           TEST_REROUTE=desktop python browser_test.py
           TEST_REROUTE=mobile python browser_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: demo-screens
+          path: demo-screens/
+          retention-days: 5

@@ -1,5 +1,7 @@
 # Blanket Run
 
+[![Verify Blanket Run](https://github.com/Harshit-0018/-blanket-run/actions/workflows/verify.yml/badge.svg)](https://github.com/Harshit-0018/-blanket-run/actions/workflows/verify.yml)
+
 **One pickup, one volunteer, one confirmed handoff.** A campus winter drive built by [Harshit Singh](https://github.com/Harshit-0018) for Winter Hacks 2026.
 
 [Open the AWS demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Verified AWS walkthrough](#verified-aws-walkthrough) · [Field guide](docs/field-guide.md) · [Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
@@ -147,7 +149,7 @@ A second desk can change demand while the first is reviewing it. The API checks 
 
 ## Test evidence
 
-[Live AWS results](#verified-aws-walkthrough) · **33 automated checks passed locally**. The updated browser walkthrough awaits verification.
+[Live AWS results](#verified-aws-walkthrough) · **33 automated checks passed locally**. The [GitHub Chromium run](https://github.com/Harshit-0018/-blanket-run/actions/runs/50113825760) passed the desktop and mobile walkthroughs.
 
 | Local check | Result | Reproduce |
 | --- | --- | --- |
@@ -160,7 +162,7 @@ A second desk can change demand while the first is reviewing it. The API checks 
 
 The concurrency tests submitted **2, 10 and 100** attempts against a fresh bundle in each run. They observed **1 winner** and **1, 9 and 99 conflicts**, respectively. These tests check correctness against Dynalite. They do not measure AWS throughput.
 
-For browser tests, install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Start a fresh local drive in one terminal and run the test in another. It completes one fictional delivery, lists a planned load, then drops a saved listing’s network response and retries. The board must contain exactly three bundles.
+For browser tests, install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Start the local server in one terminal and run the test in another. Run `python sample_test.py` for the two-profile judge walkthrough. It completes one fictional delivery, lists a planned load, then drops a saved listing’s network response and retries. The board must contain exactly three bundles.
 
 For rerouting, run `TEST_REROUTE=desktop python browser_test.py` and `TEST_REROUTE=mobile python browser_test.py` on separate fresh local drives.
 
