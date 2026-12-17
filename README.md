@@ -12,6 +12,18 @@ Two volunteers see the same stack of blankets at the library. Both tap **Claim p
 
 *Local demonstration with fictional records. Of the 70 blankets listed, 24 have been delivered. The desk can see that another 50 are still needed to cover the three requests.*
 
+## When plans change
+
+**Before pickup**, the assigned volunteer can select **Release reservation**. Another volunteer can claim the bundle immediately. A unique reservation ID prevents a delayed release from undoing a later claim by the same person.
+
+**After pickup**, try this on a fresh local drive. The hosted walkthrough below predates these changes.
+
+1. List 12 blankets for Riverbend Shelter. Have Mira claim and collect them.
+2. As coordinator, open **Edit request for Riverbend Shelter**, change the total to 4 and save. Review the flagged trip on the board.
+3. Confirm the suggested move to Cedar House. The closest whole-bundle fit wins. If no shelter has room, the board keeps the current trip intact for review.
+4. Mira sees both destinations and selects **Acknowledge destination**. Check the acknowledgment at the desk and reveal the replacement code. Only the new code works for this route.
+5. Confirm delivery and check **Impact**. Cedar House receives 12 of 40. Riverbend still needs 4.
+
 ## Verified AWS walkthrough
 
 On 17 December 2026, I tested a fictional delivery on the deployed board in Mumbai. Three browser sessions followed the same bundle from the library to Riverbend Shelter.
@@ -133,11 +145,12 @@ A second desk can change demand while the first is reviewing it. The API checks 
 
 ## Test evidence
 
-[Live AWS results](#verified-aws-walkthrough) · **13 automated checks passed locally**, plus a desktop and mobile browser walkthrough.
+[Live AWS results](#verified-aws-walkthrough) · **24 automated checks passed locally**, plus a desktop and mobile browser walkthrough.
 
 | Local check | Result | Reproduce |
 | --- | --- | --- |
-| [Backend](test.mjs) | 8 passed, including hold expiry, rejected handovers, duplicate retries and competing listings | `npm test` |
+| [Backend](test.mjs) | 12 passed, including reservation release, hold expiry, rejected handovers, duplicate retries and competing listings | `npm test` |
+| [Routing](routing.test.mjs) | 7 passed, covering capacity contention, competing delivery, acknowledgment, code rotation and legacy records | `npm test` |
 | [Planning and impact](relief.test.mjs) | 3 passed, including 72 stock, demand and capacity combinations, ranking and capped coverage | `npm test` |
 | [Packaged Lambda](console-test.mjs) | 2 passed, covering asset integrity and the delivery workflow | `npm run console` |
 | [Browser walkthrough](browser_test.py) | Desktop and mobile flow passed, including claim conflict, handoff, planner, map, impact and isolated drill | `python browser_test.py` |
@@ -145,6 +158,14 @@ A second desk can change demand while the first is reviewing it. The API checks 
 The concurrency tests submitted **2, 10 and 100** attempts against a fresh bundle in each run. They observed **1 winner** and **1, 9 and 99 conflicts**, respectively. These tests check correctness against Dynalite. They do not measure AWS throughput.
 
 For browser tests, install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Start a fresh local drive in one terminal and run the test in another. It completes one fictional delivery, lists a planned load, then drops a saved listing’s network response and retries. The board must contain exactly three bundles.
+
+For rerouting, run `TEST_REROUTE=desktop python browser_test.py` and `TEST_REROUTE=mobile python browser_test.py` on separate fresh local drives.
+
+### Keeping shelter totals consistent
+
+Listing IDs and retry checks use the original shelter and slot. Totals use the current destination. Older records default to their existing shelter. On AWS a DynamoDB transaction writes a listing or rerouted bundle together with a conditionally updated drive revision. Changing a request advances that revision too. A conflicting update forces a fresh review. This design favors a small drive where occasional retries are acceptable.
+
+Dynalite lacks transactions, so the single-process local server queues these writes. It cannot reproduce AWS crash atomicity. Update the existing stack with the new template before using the new controls on AWS. The Lambda role also needs table-scoped GetItem access.
 
 ## Scope and trade-offs
 

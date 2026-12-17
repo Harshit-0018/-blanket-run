@@ -9,6 +9,7 @@ export async function local(memory = false) {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   Object.assign(process.env, {
     AWS_REGION: "ap-south-1",
+    LOCAL_DYNALITE: "1",
     AWS_ACCESS_KEY_ID: "local",
     AWS_SECRET_ACCESS_KEY: "local",
     AWS_ENDPOINT_URL_DYNAMODB: "http://127.0.0.1:" + server.address().port,

@@ -819,7 +819,52 @@ dialog fieldset {
   background: transparent;
   color: #864319;
   border: 1px solid #dbb999;
-  margin-top: .65rem;
+  margin-top: 0.65rem;
   min-height: 44px;
 }
-.card .release:hover { background: #fff5e9; }
+.card .release:hover {
+  background: #fff5e9;
+}
+
+.editRequest {
+  margin-top: 10px;
+  font-size: 0.85rem;
+}
+.editRequest summary {
+  cursor: pointer;
+  color: #175d4d;
+  font-weight: 600;
+  padding: 6px 0;
+}
+.editRequest form {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+}
+.editRequest input {
+  width: 100%;
+  margin-top: 6px;
+}
+.redirect {
+  background: #edf7f1;
+  color: #164c40;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 10px;
+  line-height: 1.5;
+}
+.redirect.warning {
+  background: #fff5e6;
+  color: #723b14;
+}
+.redirect p {
+  margin: 6px 0;
+  color: inherit;
+}
+.redirect button {
+  margin-top: 6px;
+  max-width: 100%;
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+}

@@ -14,7 +14,6 @@ import {
   allocate,
   distance,
   homes,
-  targets,
   points,
   locate,
   sources,
@@ -26,6 +25,7 @@ import type { Bundle } from "./main";
 import "./operations.css";
 type Leg = { p: number; i: number; qty: number; state: string };
 type Props = {
+  targets: number[];
   items: Bundle[];
   page: string;
   admin: boolean;
@@ -37,7 +37,7 @@ type Props = {
   ) => void;
 };
 const stages = ["Routine", "High", "Critical"];
-const pct = (n: number, d: number) => Math.round((n * 100) / d);
+const pct = (n: number, d: number) => (d ? Math.round((n * 100) / d) : 0);
 function Campus({
   legs,
   focus,
@@ -231,7 +231,13 @@ function Stats({ data }: { data: [string, string | number][] }) {
     </div>
   );
 }
-export default function Operations({ items, page, admin, review }: Props) {
+export default function Operations({
+  targets,
+  items,
+  page,
+  admin,
+  review,
+}: Props) {
   const [focus, F] = useState(-1),
     [p, P] = useState(0),
     [qty, Q] = useState("36"),
@@ -244,7 +250,7 @@ export default function Operations({ items, page, admin, review }: Props) {
   const drill = page === "Cold wave",
     plan = page === "Plan",
     impact = page === "Impact";
-  const data = summarize(items);
+  const data = summarize(items, targets);
   const need = data.rows.map((r) => r.need);
   const wait = data.rows.map((r) =>
     r.last ? Math.max(0, Math.floor((Date.now() - r.last) / 3600000)) : 24,
@@ -411,11 +417,17 @@ export default function Operations({ items, page, admin, review }: Props) {
                     <div
                       style={{
                         width:
-                          Math.min(100, (100 * r.assigned) / targets[i]) + "%",
+                          Math.min(
+                            100,
+                            (100 * r.assigned) / Math.max(1, targets[i]),
+                          ) + "%",
                       }}
                     />
                     <div
-                      style={{ width: (100 * r.covered) / targets[i] + "%" }}
+                      style={{
+                        width:
+                          (100 * r.covered) / Math.max(1, targets[i]) + "%",
+                      }}
                     />
                   </div>
                   <small>

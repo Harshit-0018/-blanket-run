@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import "./style.css";
 import Operations from "./Operations";
-import { homes, targets, points } from "./relief";
+import { homes, targets as defaults, points } from "./relief";
 export type Bundle = {
   id: string;
   qty: number;
@@ -40,6 +40,9 @@ export type Bundle = {
   previous?: string;
   pin?: string;
   created: number;
+  routeId?: string;
+  fromShelter?: number;
+  acknowledged?: number;
   claimed?: number;
   reservation?: string;
   collected?: number;
@@ -55,7 +58,15 @@ const fmt = (t: number) =>
     minute: "2-digit",
   });
 type Result = { name: string; status: number; ms: number };
+function wholeFits(needs: number[], qty: number) {
+  return needs
+    .map((n, i) => ({ n, i }))
+    .filter((x) => x.n >= qty)
+    .sort((a, b) => a.n - b.n || a.i - b.i);
+}
 function App() {
+  const [targets, setTargets] = useState(defaults);
+  const [revision, setRevision] = useState(0);
   const [trial, setTrial] = useState<{
     results: Result[];
     trial: string;
@@ -82,6 +93,7 @@ function App() {
     qty: number;
     shelter: number;
     expectedAssigned: number;
+    expectedTarget: number;
     confirmSurplus: boolean;
   }>(null);
   const [retry, setRetry] = useState(false);
@@ -95,8 +107,15 @@ function App() {
     const timer = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [items.some((b) => b.expires), page]);
-  function accept(snapshot: { items: Bundle[]; serverTime: number }) {
+  function accept(snapshot: {
+    items: Bundle[];
+    serverTime: number;
+    targets: number[];
+    revision: number;
+  }) {
     I(snapshot.items);
+    setTargets(snapshot.targets ?? defaults);
+    setRevision(snapshot.revision ?? 0);
     setTime(Date.now());
     setOffset(snapshot.serverTime - Date.now());
     tick(Date.now());
@@ -189,6 +208,15 @@ function App() {
           return;
         }
         wrote = true;
+        if (outcome.requestUpdated) {
+          const fresh = await api();
+          accept(fresh);
+          setPage("Board");
+          T("All");
+          setQuery("");
+          M("Board updated. Shelter request saved. Review any flagged trips.");
+          return;
+        }
         pending.current = null;
         setRetry(false);
         O(false);
@@ -212,7 +240,15 @@ function App() {
           Delivered:
             "Delivery confirmed. " + outcome.qty + " blankets recorded.",
         };
-        M("Board updated. " + feedback[outcome.state]);
+        const action = "action" in data ? data.action : "";
+        M(
+          "Board updated. " +
+            (action === "reroute"
+              ? "Destination changed. Waiting for acknowledgment."
+              : action === "ack"
+                ? "Destination acknowledged."
+                : feedback[outcome.state]),
+        );
       }
       const r = await api();
       if (n === seq.current) {
@@ -293,10 +329,7 @@ function App() {
     return () => clearTimeout(t);
   }, [msg]);
   // Prefer the closest whole-bundle fit. Fall back to the largest open request.
-  const fits = needs
-    .map((n, i) => ({ n, i }))
-    .filter((x) => x.n >= Number(qty))
-    .sort((a, b) => a.n - b.n);
+  const fits = wholeFits(needs, Number(qty));
   const suggested = Number(qty) > 0 && fits.length ? fits[0].i : largest;
   const destination =
     retry && pending.current
@@ -306,7 +339,7 @@ function App() {
         : suggested;
   const assigned = sum(items.filter((b) => b.shelter === destination));
   const excess = Number(qty) > needs[destination];
-  const consent = [destination, qty, assigned].join("/");
+  const consent = [destination, qty, assigned, targets[destination]].join("/");
   const [prefill, setPrefill] = useState("");
   const special = ["Plan", "Map", "Impact", "Cold wave"].includes(page);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -386,12 +419,18 @@ function App() {
             <div className="track">
               <div
                 style={{
-                  width: Math.min(100, (100 * sum(group)) / targets[i]) + "%",
+                  width:
+                    Math.min(
+                      100,
+                      (100 * sum(group)) / Math.max(1, targets[i]),
+                    ) + "%",
                 }}
               />
               <div
                 style={{
-                  width: Math.min(100, (100 * received) / targets[i]) + "%",
+                  width:
+                    Math.min(100, (100 * received) / Math.max(1, targets[i])) +
+                    "%",
                 }}
               />
             </div>
@@ -401,6 +440,35 @@ function App() {
                 ? " · " + (sum(group) - targets[i]) + " extra"
                 : ""}
             </small>
+            {admin && (
+              <details className="editRequest" key={revision}>
+                <summary>Edit request for {h}</summary>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    sync({
+                      action: "request",
+                      shelter: i,
+                      revision,
+                      qty: Number(new FormData(e.currentTarget).get("amount")),
+                    });
+                  }}
+                >
+                  <label>
+                    Total requested, including deliveries
+                    <input
+                      name="amount"
+                      type="number"
+                      min={0}
+                      max={99999}
+                      required
+                      defaultValue={targets[i]}
+                    />
+                  </label>
+                  <button disabled={busy}>Save request</button>
+                </form>
+              </details>
+            )}
           </div>
         );
       })}
@@ -566,6 +634,7 @@ function App() {
                 {!open && message}
                 <Operations
                   key={page}
+                  targets={targets}
                   items={items}
                   admin={admin}
                   page={page}
@@ -780,6 +849,22 @@ function App() {
                               Math.ceil((b.expires - clock - offset) / 1000),
                             )
                           : null;
+                        const room = Math.max(
+                          0,
+                          targets[b.shelter] -
+                            sum(
+                              items.filter(
+                                (x) => x.shelter === b.shelter && x.id !== b.id,
+                              ),
+                            ),
+                        );
+                        const reviewTrip =
+                          admin && b.state === "In transit" && room < b.qty;
+                        const alternate = reviewTrip
+                          ? wholeFits(needs, b.qty).find(
+                              (x) => x.i !== b.shelter,
+                            )?.i
+                          : undefined;
                         const next =
                           b.state === "Ready"
                             ? ["claim", "Claim pickup"]
@@ -825,6 +910,77 @@ function App() {
                                 </button>
                               )}
                             </div>
+                            {b.routeId && (
+                              <div className="redirect">
+                                <strong>
+                                  {homes[b.fromShelter!]} → {homes[b.shelter]}
+                                </strong>
+                                <p>
+                                  {b.acknowledged
+                                    ? b.volunteer +
+                                      " acknowledged at " +
+                                      fmt(b.acknowledged) +
+                                      " IST"
+                                    : "Waiting for " +
+                                      b.volunteer +
+                                      " to acknowledge the new destination."}
+                                </p>
+                                {b.volunteer === actor &&
+                                  !b.acknowledged &&
+                                  b.state === "In transit" && (
+                                    <button
+                                      disabled={busy}
+                                      onClick={() =>
+                                        sync({
+                                          action: "ack",
+                                          id: b.id,
+                                          routeId: b.routeId,
+                                        })
+                                      }
+                                    >
+                                      Acknowledge destination
+                                    </button>
+                                  )}
+                              </div>
+                            )}
+                            {reviewTrip && (
+                              <div className="redirect warning">
+                                <strong>Destination needs review</strong>
+                                <p>
+                                  {homes[b.shelter]} has room for {room} of
+                                  these {b.qty} blankets.
+                                </p>
+                                {alternate === undefined ? (
+                                  <p>
+                                    No other shelter can take all {b.qty}. Keep
+                                    the current assignment for review.
+                                  </p>
+                                ) : (
+                                  <>
+                                    <p>
+                                      Move all {b.qty} to {homes[alternate]} (
+                                      {needs[alternate]} spaces). {b.volunteer}{" "}
+                                      stays assigned and must acknowledge the
+                                      change. The old code will expire.
+                                    </p>
+                                    <button
+                                      disabled={busy}
+                                      onClick={() =>
+                                        sync({
+                                          action: "reroute",
+                                          id: b.id,
+                                          shelter: alternate,
+                                          revision,
+                                          routeId: b.routeId,
+                                        })
+                                      }
+                                    >
+                                      Confirm reroute to {homes[alternate]}
+                                    </button>
+                                  </>
+                                )}
+                              </div>
+                            )}
                             {b.expires && (
                               <div
                                 className={
@@ -875,7 +1031,10 @@ function App() {
                               </div>
                             )}
                             {admin && b.pin && (
-                              <details className="receipt">
+                              <details
+                                key={b.routeId ?? "original"}
+                                className="receipt"
+                              >
                                 <summary>
                                   Reveal handover code <ChevronDown />
                                 </summary>
@@ -886,38 +1045,42 @@ function App() {
                                 </p>
                               </details>
                             )}
-                            {!admin && next?.[0] === "deliver" && (
-                              <form
-                                className="verify"
-                                onSubmit={(e) => {
-                                  e.preventDefault();
-                                  sync({
-                                    action: "deliver",
-                                    id: b.id,
-                                    pin: new FormData(e.currentTarget).get(
-                                      "pin",
-                                    ),
-                                  });
-                                }}
-                              >
-                                <label>
-                                  Handover code
-                                  <input
-                                    name="pin"
-                                    type="password"
-                                    inputMode="numeric"
-                                    autoComplete="off"
-                                    pattern="[0-9]{7}"
-                                    required
-                                    maxLength={7}
-                                    placeholder="7 digits from shelter"
-                                  />
-                                </label>
-                                <button disabled={busy}>
-                                  Mark delivered <CheckCircle2 />
-                                </button>
-                              </form>
-                            )}
+                            {!admin &&
+                              (!b.routeId || b.acknowledged !== undefined) &&
+                              next?.[0] === "deliver" && (
+                                <form
+                                  key={b.routeId ?? "original"}
+                                  className="verify"
+                                  onSubmit={(e) => {
+                                    e.preventDefault();
+                                    sync({
+                                      action: "deliver",
+                                      routeId: b.routeId,
+                                      id: b.id,
+                                      pin: new FormData(e.currentTarget).get(
+                                        "pin",
+                                      ),
+                                    });
+                                  }}
+                                >
+                                  <label>
+                                    Handover code
+                                    <input
+                                      name="pin"
+                                      type="password"
+                                      inputMode="numeric"
+                                      autoComplete="off"
+                                      pattern="[0-9]{7}"
+                                      required
+                                      maxLength={7}
+                                      placeholder="7 digits from shelter"
+                                    />
+                                  </label>
+                                  <button disabled={busy}>
+                                    Mark delivered <CheckCircle2 />
+                                  </button>
+                                </form>
+                              )}
                             <details>
                               <summary>
                                 Journey · {fmt(b.created)}
@@ -973,6 +1136,7 @@ function App() {
                       qty: Number(qty),
                       shelter: destination,
                       expectedAssigned: assigned,
+                      expectedTarget: targets[destination],
                       confirmSurplus: excess && extra === consent,
                     };
                   }

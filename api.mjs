@@ -4,6 +4,8 @@ import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
   DynamoDBDocumentClient,
   ScanCommand,
+  GetCommand,
+  TransactWriteCommand,
   UpdateCommand,
   PutCommand,
 } from "@aws-sdk/lib-dynamodb";
@@ -45,7 +47,144 @@ async function readBoard() {
 
   return items;
 }
-const targets = [40, 30, 50];
+const configId = "drive-capacity";
+async function capacity() {
+  const { Item } = await db.send(
+    new GetCommand({
+      TableName: table,
+      Key: { id: configId },
+      ConsistentRead: true,
+    }),
+  );
+  return Item ?? { id: configId, revision: 0, targets: [40, 30, 50] };
+}
+const changed = () =>
+  error(409, "The drive changed. Review current requests and assignments.");
+const conflict = (e) =>
+  [
+    "ConditionalCheckFailedException",
+    "TransactionCanceledException",
+    "TransactionConflictException",
+  ].includes(e.name);
+
+// Read the revision BEFORE scanning. Every change to assigned quantities or
+// requests advances it in the same transaction as the affected bundle.
+async function save(config, write) {
+  const put = {
+    TableName: table,
+    Item: { ...config, revision: config.revision + 1 },
+    ConditionExpression: config.revision
+      ? "#v = :v"
+      : "attribute_not_exists(id)",
+    ...(config.revision
+      ? {
+          ExpressionAttributeNames: { "#v": "revision" },
+          ExpressionAttributeValues: { ":v": config.revision },
+        }
+      : {}),
+  };
+
+  if (
+    process.env.LOCAL_DYNALITE === "1" &&
+    !process.env.AWS_LAMBDA_FUNCTION_NAME
+  ) {
+    // Single-process local emulator lacks transactions. Serialize capacity
+    // mutations and check the same revision before the conditional bundle put.
+    const run = localQueue.then(async () => {
+      if ((await capacity()).revision !== config.revision)
+        throw Object.assign(new Error(), {
+          name: "ConditionalCheckFailedException",
+        });
+      if (write) await db.send(new PutCommand(write));
+      await db.send(new PutCommand(put));
+    });
+    localQueue = run.catch(() => {});
+    return run;
+  }
+  if (!write) return db.send(new PutCommand(put));
+  return db.send(
+    new TransactWriteCommand({ TransactItems: [{ Put: put }, { Put: write }] }),
+  );
+}
+let localQueue = Promise.resolve();
+const assignedTo = (items, i) =>
+  items.reduce((n, b) => n + (b.shelter === i ? b.qty : 0), 0);
+async function dispatch({ action, id, shelter, qty, revision, routeId }, time) {
+  if (![0, 1, 2].includes(shelter)) return error(400, "Choose a shelter.");
+  const config = await capacity();
+  if (revision !== config.revision) return changed();
+  if (action === "request") {
+    if (!Number.isSafeInteger(qty) || qty < 0 || qty > 99999)
+      return error(400, "Enter a total request from 0 to 99999.");
+    config.targets[shelter] = qty;
+    await save(config);
+    return reply(200, { requestUpdated: true });
+  }
+  const items = await readBoard();
+  const b = items.find((x) => x.id === id);
+  if (
+    !b ||
+    b.state !== "In transit" ||
+    b.shelter === shelter ||
+    (b.routeId ?? null) !== (routeId ?? null)
+  )
+    return changed();
+  const room = (i) => config.targets[i] - assignedTo(items, i);
+  if (room(b.shelter) >= 0)
+    return error(409, "The current shelter has room again.");
+  if (room(shelter) < b.qty)
+    return error(
+      409,
+      "The destination cannot accept the whole bundle. Review the available space.",
+    );
+  let code;
+  do {
+    code = String(randomInt(10000000)).padStart(7, "0");
+  } while (code === b.handoffCode);
+  const moved = {
+    ...b,
+    origin: b.origin ?? b.shelter,
+    fromShelter: b.shelter,
+    shelter,
+    routeId: randomUUID(),
+    rerouted: time,
+    handoffCode: code,
+  };
+  delete moved.acknowledged;
+  await save(config, {
+    TableName: table,
+    Item: moved,
+    ConditionExpression: "#s = :moving AND handoffCode = :old",
+    ExpressionAttributeNames: { "#s": "state" },
+    ExpressionAttributeValues: {
+      ":moving": "In transit",
+      ":old": b.handoffCode,
+    },
+  });
+  return reply(200, view(moved, people[0], time));
+}
+async function acknowledge({ id, routeId }, actor, time) {
+  if (typeof routeId !== "string" || !routeId) return changed();
+  const result = await db.send(
+    new UpdateCommand({
+      TableName: table,
+      Key: { id },
+      ConditionExpression:
+        "#s = :moving AND volunteer = :actor AND routeId = :route AND attribute_not_exists(acknowledged)",
+      UpdateExpression: "SET acknowledged = :now",
+      ExpressionAttributeNames: { "#s": "state" },
+      ExpressionAttributeValues: {
+        ":moving": "In transit",
+        ":actor": actor,
+        ":route": routeId,
+        ":now": time,
+      },
+      ReturnValues: "ALL_NEW",
+    }),
+  );
+  return reply(200, view(result.Attributes, actor, time));
+}
+
 async function listBundle(
   {
     pickup,
@@ -53,13 +192,16 @@ async function listBundle(
     shelter,
     requestId = randomUUID(),
     expectedAssigned,
+    expectedTarget,
     confirmSurplus,
   },
   created,
 ) {
   if (typeof requestId !== "string" || !/^[a-f0-9-]{36}$/i.test(requestId))
     return error(400, "Invalid listing identifier.");
-  const rows = (await readBoard()).filter((b) => b.shelter === shelter);
+  const config = await capacity();
+  const all = await readBoard();
+  const rows = all.filter((b) => (b.origin ?? b.shelter) === shelter);
   const same = rows.find((b) => b.requestId === requestId);
   if (same) {
     if (same.qty !== qty || same.pickup !== pickup.trim())
@@ -69,6 +211,8 @@ async function listBundle(
       );
     return reply(200, view(same, people[0], created));
   }
+  if (expectedTarget !== undefined && expectedTarget !== config.targets[shelter])
+    return changed();
   // No deletes or quantity edits. Each new bundle consumes one immutable sequence
   // slot per shelter. Concurrent desks compete for the same key, never two UUIDs.
   // Legacy UUID bundles count towards demand but occupy no new slots.
@@ -81,14 +225,14 @@ async function listBundle(
       409,
       "Listings changed during review. Refresh before retrying.",
     );
-  const assigned = rows.reduce((n, b) => n + b.qty, 0);
+  const assigned = assignedTo(all, shelter);
   if (expectedAssigned !== undefined && expectedAssigned !== assigned)
     return error(
       409,
       "Another listing changed this shelter’s request. Review the updated quantity.",
     );
   if (
-    assigned + qty > targets[shelter] &&
+    assigned + qty > config.targets[shelter] &&
     !(confirmSurplus === true && expectedAssigned === assigned)
   )
     return error(
@@ -111,16 +255,14 @@ async function listBundle(
     state: "Ready",
   };
   try {
-    await db.send(
-      new PutCommand({
-        TableName: table,
-        Item: item,
-        ConditionExpression: "attribute_not_exists(id)",
-      }),
-    );
+    await save(config, {
+      TableName: table,
+      Item: item,
+      ConditionExpression: "attribute_not_exists(id)",
+    });
     return reply(201, view(item, people[0], created));
   } catch (e) {
-    if (e.name !== "ConditionalCheckFailedException") throw e;
+    if (!conflict(e)) throw e;
     const saved = (await readBoard()).find((b) => b.id === id);
     if (
       saved?.requestId === requestId &&
@@ -177,7 +319,7 @@ async function release({ id, reservation, claimed }, actor, time) {
   );
   return reply(200, view(result.Attributes, actor, time));
 }
-async function transition(id, action, actor, time, pin, trial) {
+async function transition(id, action, actor, time, pin, trial, routeId) {
   const claim = action === "claim",
     collect = action === "collect";
   const values = {
@@ -203,6 +345,10 @@ async function transition(id, action, actor, time, pin, trial) {
     values[":pin"] = String(randomInt(10000000)).padStart(7, "0");
   } else {
     condition += " AND handoffCode = :pin";
+    if (typeof routeId === "string") {
+      condition += " AND routeId = :route AND attribute_exists(acknowledged)";
+      values[":route"] = routeId;
+    } else condition += " AND attribute_not_exists(routeId)";
     values[":pin"] = pin;
     update += " REMOVE handoffCode";
   }
@@ -278,13 +424,24 @@ export async function handler(event) {
     const actor = key && people[codes.indexOf(key)];
     if (!actor) return error(401, "Enter a valid drive code.");
     if (method === "GET") {
-      const items = await readBoard();
+      let config = await capacity();
+      let items;
+      // Retry a scan that crossed a listing, request change or reroute.
+      for (let attempt = 0; ; attempt++) {
+        items = await readBoard();
+        const latest = await capacity();
+        if (latest.revision === config.revision) break;
+        if (attempt >= 2) return changed();
+        config = latest;
+      }
       const now = Date.now();
       return reply(200, {
         actor,
         serverTime: now,
+        targets: config.targets,
+        revision: config.revision,
         items: items
-          .filter((b) => b.id !== trialId)
+          .filter((b) => b.id !== trialId && b.id !== configId)
           .map((b) => view(b, actor, now))
           .sort((a, b) => b.created - a.created),
       });
@@ -312,13 +469,17 @@ export async function handler(event) {
         return error(400, "Check pickup, shelter and quantity (1–200).");
       return await listBundle(input, time);
     }
+    if (action === "request" || action === "reroute")
+      return actor === people[0]
+        ? await dispatch(input, time)
+        : error(403, "Coordinator only");
     if (action === "race")
       return actor === people[0]
         ? await runRace()
         : error(403, "Coordinator only");
     if (actor === people[0]) return error(403, "Volunteer only");
     if (
-      !["claim", "release", "collect", "deliver"].includes(action) ||
+      !["claim", "release", "ack", "collect", "deliver"].includes(action) ||
       typeof id !== "string" ||
       !id ||
       id === trialId
@@ -329,11 +490,24 @@ export async function handler(event) {
       (typeof input.pin !== "string" || !/^\d{7}$/.test(input.pin))
     )
       return error(400, "Enter the seven-digit handover code.");
+    if (action === "ack") return await acknowledge(input, actor, time);
     try {
       if (action === "release") return await release(input, actor, time);
       return reply(
         200,
-        view(await transition(id, action, actor, time, input.pin), actor, time),
+        view(
+          await transition(
+            id,
+            action,
+            actor,
+            time,
+            input.pin,
+            undefined,
+            input.routeId,
+          ),
+          actor,
+          time,
+        ),
       );
     } catch (e) {
       if (e.name !== "ConditionalCheckFailedException") throw e;
@@ -347,6 +521,7 @@ export async function handler(event) {
       );
     }
   } catch (e) {
+    if (conflict(e)) return changed();
     if (e.code === "ENOENT") return error(404, "Missing file");
     console.error(e.name);
     return error(

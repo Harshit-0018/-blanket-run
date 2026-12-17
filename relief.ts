@@ -35,7 +35,7 @@ type RecordRow = {
   pickup: string;
   state: string;
 };
-export function summarize(items: RecordRow[]) {
+export function summarize(items: RecordRow[], requests = targets) {
   const rows = homes.map((name, i) => {
     const group = items.filter((b) => b.shelter === i);
     const assigned = total(group.map((b) => b.qty));
@@ -48,8 +48,8 @@ export function summarize(items: RecordRow[]) {
       assigned,
       received,
       last,
-      need: Math.max(0, targets[i] - assigned),
-      covered: Math.min(received, targets[i]),
+      need: Math.max(0, requests[i] - assigned),
+      covered: Math.min(received, requests[i]),
     };
   });
   const completed = items.filter((b) => b.delivered !== undefined);
