@@ -33,6 +33,10 @@ type Bundle = {
   shelter: number;
   state: string;
   volunteer?: string;
+  expires?: number;
+  expired?: number;
+  previous?: string;
+  pin?: string;
   created: number;
   claimed?: number;
   collected?: number;
@@ -49,7 +53,13 @@ const fmt = (t: number) =>
     hour: "numeric",
     minute: "2-digit",
   });
+type Result = { name: string; status: number; ms: number };
 function App() {
+  const [trial, setTrial] = useState<{
+    results: Result[];
+    trial: string;
+  } | null>(null);
+  const [manual, setManual] = useState(false);
   const [key, K] = useState(sessionStorage.drive || ""),
     [actor, A] = useState(""),
     [items, I] = useState<Bundle[]>([]),
@@ -62,7 +72,7 @@ function App() {
   const needs = homes.map((_, i) =>
     Math.max(0, targets[i] - sum(items.filter((b) => b.shelter === i))),
   );
-  const suggested = needs.indexOf(Math.max(...needs));
+  const largest = needs.indexOf(Math.max(...needs));
   const done = sum(items.filter((b) => b.state === "Delivered"));
   async function sync(data?: object, quiet = false, code = key) {
     const n = ++seq.current;
@@ -100,7 +110,11 @@ function App() {
     }
     try {
       if (data) {
-        await api(data);
+        const outcome = await api(data);
+        if (outcome.results) {
+          setTrial(outcome);
+          return;
+        }
         O(false);
         T("All");
         setQuery("");
@@ -149,6 +163,13 @@ function App() {
     [time, setTime] = useState(0),
     [dest, setDest] = useState(0),
     [qty, setQty] = useState("");
+  // Prefer the closest whole-bundle fit. Fall back to the largest open request.
+  const fits = needs
+    .map((n, i) => ({ n, i }))
+    .filter((x) => x.n >= Number(qty))
+    .sort((a, b) => a.n - b.n);
+  const suggested = Number(qty) > 0 && fits.length ? fits[0].i : largest;
+  const destination = manual ? dest : suggested;
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (open) dialog.current?.showModal();
@@ -162,9 +183,9 @@ function App() {
   );
   const history = items
     .flatMap((b) =>
-      (["created", "claimed", "collected", "delivered"] as const).flatMap(
-        (k) => (b[k] ? [{ b, k, at: b[k]! }] : []),
-      ),
+      (
+        ["created", "claimed", "expired", "collected", "delivered"] as const
+      ).flatMap((k) => (b[k] ? [{ b, k, at: b[k]! }] : [])),
     )
     .sort((a, b) => b.at - a.at);
   function ref(b: Bundle) {
@@ -243,8 +264,13 @@ function App() {
       {history.slice(0, all ? undefined : 3).map(({ b, k, at }) => (
         <div className="event" key={b.id + k}>
           <b>
-            {k === "created" ? "Coordinator" : b.volunteer}{" "}
-            {k === "created" ? "listed" : k} {b.qty} blankets
+            {k === "created" ? "Coordinator" : b.volunteer || b.previous}{" "}
+            {k === "created"
+              ? "listed"
+              : k === "expired"
+                ? "lost the hold on"
+                : k}{" "}
+            {b.qty} blankets
           </b>
           <br />
           <small>
@@ -427,6 +453,58 @@ function App() {
               </button>
             </div>
             {!open && message}
+            {admin && page === "Board" && (
+              <details className="race">
+                <summary>
+                  <span>Live test</span> Can two volunteers claim one bundle?{" "}
+                  <ChevronDown />
+                </summary>
+                <p>
+                  Send two competing writes for one test pickup. The test uses a
+                  separate record and leaves drive totals unchanged.
+                </p>
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    setTrial(null);
+                    sync({ action: "race" });
+                  }}
+                >
+                  Run claim race <ArrowRight />
+                </button>
+                <div aria-live="polite">
+                  {trial && (
+                    <>
+                      <div className="results">
+                        {trial.results.map((r) => (
+                          <div
+                            key={r.name}
+                            className={r.status === 200 ? "won" : "lost"}
+                          >
+                            <strong>{r.name}</strong>
+                            <h3>
+                              {r.status === 200
+                                ? "Pickup reserved"
+                                : "Already claimed"}
+                            </h3>
+                            <code>
+                              {r.status === 200 ? "200 OK" : "409 Conflict"} ·{" "}
+                              {r.ms} ms
+                            </code>
+                          </div>
+                        ))}
+                      </div>
+                      <small>
+                        Trial {trial.trial.slice(0, 8)} · One winner, one
+                        conflict. Times include the database client round trip.
+                        The first write changes Ready to Claimed, so the second
+                        fails its condition.
+                      </small>
+                    </>
+                  )}
+                </div>
+              </details>
+            )}
             <div className="layout">
               {page === "Activity" ? (
                 activity(true)
@@ -439,7 +517,7 @@ function App() {
                     {admin && (
                       <button
                         onClick={() => {
-                          setDest(suggested);
+                          setManual(false);
                           setQty("");
                           M("");
                           O(true);
@@ -530,7 +608,7 @@ function App() {
                             {b.qty} blankets <UserRound />
                             {b.volunteer || "Unassigned"}
                           </div>
-                          {!admin && next && (
+                          {!admin && next && next[0] !== "deliver" && (
                             <button
                               disabled={busy}
                               onClick={() =>
@@ -542,6 +620,59 @@ function App() {
                             </button>
                           )}
                         </div>
+                        {b.expires && (
+                          <div className="hold">
+                            <Clock />
+                            Collect by {fmt(b.expires)} IST · 15-minute hold
+                          </div>
+                        )}
+                        {b.expired && (
+                          <div className="hold">
+                            Previous hold expired. Available again.
+                          </div>
+                        )}
+                        {admin && b.pin && (
+                          <details className="receipt">
+                            <summary>
+                              Reveal handover code <ChevronDown />
+                            </summary>
+                            <strong data-testid="handover">{b.pin}</strong>
+                            <p>
+                              Share with the receiving shelter privately. The
+                              volunteer enters it at delivery.
+                            </p>
+                          </details>
+                        )}
+                        {!admin && next?.[0] === "deliver" && (
+                          <form
+                            className="verify"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              sync({
+                                action: "deliver",
+                                id: b.id,
+                                pin: new FormData(e.currentTarget).get("pin"),
+                              });
+                            }}
+                          >
+                            <label>
+                              Handover code
+                              <input
+                                name="pin"
+                                type="password"
+                                inputMode="numeric"
+                                autoComplete="off"
+                                pattern="[0-9]{7}"
+                                required
+                                maxLength={7}
+                                placeholder="7 digits from shelter"
+                              />
+                            </label>
+                            <button disabled={busy}>
+                              Mark delivered <CheckCircle2 />
+                            </button>
+                          </form>
+                        )}
                         <details>
                           <summary>
                             Journey · {fmt(b.created)}
@@ -552,7 +683,9 @@ function App() {
                             .reverse()
                             .map(({ k, at }) => (
                               <div className="event" key={k}>
-                                {k === "created" ? "Coordinator" : b.volunteer}{" "}
+                                {k === "created"
+                                  ? "Coordinator"
+                                  : b.volunteer || b.previous}{" "}
                                 {k} · {fmt(at)} IST
                               </div>
                             ))}
@@ -579,7 +712,7 @@ function App() {
                     action: "create",
                     pickup: new FormData(e.currentTarget).get("pickup"),
                     qty: Number(qty),
-                    shelter: dest,
+                    shelter: destination,
                   });
                 }}
                 key={String(open)}
@@ -621,8 +754,11 @@ function App() {
                 <label>
                   Destination
                   <select
-                    value={dest}
-                    onChange={(e) => setDest(Number(e.target.value))}
+                    value={destination}
+                    onChange={(e) => {
+                      setManual(true);
+                      setDest(Number(e.target.value));
+                    }}
                   >
                     {homes.map((h, i) => (
                       <option value={i} key={h}>
@@ -632,12 +768,15 @@ function App() {
                   </select>
                 </label>
                 <small>
-                  {Number(qty) > needs[dest]
+                  {Number(qty) > needs[destination]
                     ? "This exceeds the outstanding request by " +
-                      (Number(qty) - needs[dest]) +
+                      (Number(qty) - needs[destination]) +
                       " blankets."
                     : remaining
-                      ? homes[suggested] + " has the largest unmet request."
+                      ? Number(qty) > 0
+                        ? homes[suggested] +
+                          " is the closest fit without splitting the bundle."
+                        : homes[suggested] + " has the largest unmet request."
                       : "All requests are covered."}
                 </small>
                 <button disabled={busy}>

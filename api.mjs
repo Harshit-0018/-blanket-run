@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { readAsset } from "./assets.mjs";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import {
@@ -24,6 +24,91 @@ const reply = (statusCode, value) => ({
   body: JSON.stringify(value),
 });
 const error = (code, message) => reply(code, { message });
+
+const hold = 15 * 60 * 1000;
+const trialId = "demo-race";
+function view(item, actor, now) {
+  const { handoffCode: pin, ...b } = item;
+  if (b.state === "Claimed") {
+    if (b.claimed + hold <= now) {
+      b.state = "Ready";
+      b.expired = b.claimed + hold;
+      b.previous = b.volunteer;
+      delete b.volunteer;
+    } else b.expires = b.claimed + hold;
+  }
+  if (actor === people[0] && b.state === "In transit") b.pin = pin;
+  return b;
+}
+async function transition(id, action, actor, time, pin, trial) {
+  const claim = action === "claim",
+    collect = action === "collect";
+  const values = {
+    ":actor": actor,
+    ":now": time,
+    ":from": claim ? "Ready" : collect ? "Claimed" : "In transit",
+    ":to": claim ? "Claimed" : collect ? "In transit" : "Delivered",
+  };
+  let condition = "#s = :from AND volunteer = :actor";
+  let update = "SET #s = :to, volunteer = :actor, #t = :now";
+  if (claim || collect) values[":cutoff"] = time - hold;
+  if (claim) {
+    condition = "(#s = :from OR (#s = :to AND claimed <= :cutoff))";
+    if (trial) {
+      condition += " AND trial = :trial";
+      values[":trial"] = trial;
+    }
+  } else if (collect) {
+    condition += " AND claimed > :cutoff";
+    update += ", handoffCode = :pin";
+    values[":pin"] = String(randomInt(10000000)).padStart(7, "0");
+  } else {
+    condition += " AND handoffCode = :pin";
+    values[":pin"] = pin;
+    update += " REMOVE handoffCode";
+  }
+  const result = await db.send(
+    new UpdateCommand({
+      TableName: table,
+      Key: { id },
+      ConditionExpression: condition,
+      UpdateExpression: update,
+      ExpressionAttributeNames: {
+        "#s": "state",
+        "#t": claim ? "claimed" : collect ? "collected" : "delivered",
+      },
+      ExpressionAttributeValues: values,
+      ReturnValues: "ALL_NEW",
+    }),
+  );
+  return result.Attributes;
+}
+// Race only against a reserved record. A nonce prevents two demos mixing winners.
+async function runRace() {
+  const trial = randomUUID();
+  await db.send(
+    new PutCommand({
+      TableName: table,
+      Item: { id: trialId, state: "Ready", trial },
+    }),
+  );
+  const results = await Promise.all(
+    people.slice(1).map(async (name) => {
+      const start = performance.now();
+      let status = 200;
+      try {
+        await transition(trialId, "claim", name, Date.now(), null, trial);
+      } catch (e) {
+        if (e.name !== "ConditionalCheckFailedException") throw e;
+        status = 409;
+      }
+      return { name, status, ms: Math.ceil(performance.now() - start) };
+    }),
+  );
+  if (results.filter((r) => r.status === 200).length !== 1)
+    return error(409, "Another trial overlapped. Run again.");
+  return reply(200, { results, trial });
+}
 export async function handler(event) {
   const path = event.rawPath,
     method = event.requestContext.http.method;
@@ -69,7 +154,10 @@ export async function handler(event) {
       } while (cursor);
       return reply(200, {
         actor,
-        items: items.sort((a, b) => b.created - a.created),
+        items: items
+          .filter((b) => b.id !== trialId)
+          .map((b) => view(b, actor, Date.now()))
+          .sort((a, b) => b.created - a.created),
       });
     }
     if (method !== "POST") return error(405, "Unsupported method");
@@ -110,40 +198,40 @@ export async function handler(event) {
       );
       return reply(201, Item);
     }
+    if (action === "race")
+      return actor === people[0]
+        ? await runRace()
+        : error(403, "Coordinator only");
     if (actor === people[0]) return error(403, "Volunteer only");
-    const step = {
-      claim: ["Ready", "Claimed", "claimed"],
-      collect: ["Claimed", "In transit", "collected"],
-      deliver: ["In transit", "Delivered", "delivered"],
-    };
-    if (!Object.hasOwn(step, action) || typeof id !== "string" || !id)
+    if (
+      !["claim", "collect", "deliver"].includes(action) ||
+      typeof id !== "string" ||
+      !id ||
+      id === trialId
+    )
       return error(400, "Invalid transition");
-    const [from, to, stamp] = step[action];
-    // DynamoDB evaluates both state and ownership in the same write.
-    const result = await db.send(
-      new UpdateCommand({
-        TableName: table,
-        Key: { id },
-        ConditionExpression:
-          "#s = :from" + (action === "claim" ? "" : " AND volunteer = :actor"),
-        UpdateExpression: "SET #s = :to, volunteer = :actor, #t = :now",
-        ExpressionAttributeNames: { "#s": "state", "#t": stamp },
-        ExpressionAttributeValues: {
-          ":from": from,
-          ":to": to,
-          ":actor": actor,
-          ":now": time,
-        },
-        ReturnValues: "ALL_NEW",
-      }),
-    );
-    return reply(200, result.Attributes);
-  } catch (e) {
-    if (e.name === "ConditionalCheckFailedException")
+    if (
+      action === "deliver" &&
+      (typeof input.pin !== "string" || !/^\d{7}$/.test(input.pin))
+    )
+      return error(400, "Enter the seven-digit handover code.");
+    try {
+      return reply(
+        200,
+        view(await transition(id, action, actor, time, input.pin), actor, time),
+      );
+    } catch (e) {
+      if (e.name !== "ConditionalCheckFailedException") throw e;
       return error(
         409,
-        "Already claimed or updated. Check the board for another pickup.",
+        action === "deliver"
+          ? "Check the handover code, owner and delivery status."
+          : action === "collect"
+            ? "Reservation expired or changed. Check the board."
+            : "Already claimed or updated. Check the board for another pickup.",
       );
+    }
+  } catch (e) {
     if (e.code === "ENOENT") return error(404, "Missing file");
     console.error(e.name);
     return error(

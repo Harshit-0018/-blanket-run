@@ -25,7 +25,8 @@ test("access and validation", async () => {
 for (const n of [2, 10, 100])
   test(n + " racing claims and guarded delivery", async () => {
     const { id } = JSON.parse((await call("desk", bundle)).body);
-    const run = (key, action) => call(key, { id, action });
+    let pin = "0000000";
+    const run = (key, action) => call(key, { id, action, pin });
     const results = await Promise.all(
       Array.from({ length: n }, (_, i) => run(i % 2 ? "mira" : "dev", "claim")),
     );
@@ -35,6 +36,21 @@ for (const n of [2, 10, 100])
     ).volunteer.toLowerCase();
     assert.equal((await run(winner, "deliver")).statusCode, 409);
     assert.equal((await run(winner, "collect")).statusCode, 200);
+    pin = JSON.parse((await call("desk")).body).items.find(
+      (x) => x.id === id,
+    ).pin;
+    assert.match(pin, /^\d{7}$/);
+    assert.equal((await call(winner)).body.includes('"pin"'), false);
+    assert.equal(
+      (
+        await call(winner, {
+          id,
+          action: "deliver",
+          pin: pin === "1234567" ? "7654321" : "1234567",
+        })
+      ).statusCode,
+      409,
+    );
     assert.equal(
       (await run(winner === "dev" ? "mira" : "dev", "deliver")).statusCode,
       409,
@@ -47,3 +63,44 @@ for (const n of [2, 10, 100])
       "Delivered",
     );
   });
+test("reserved trial uses real conditional writes without changing drive totals", async () => {
+  const before = await call("desk");
+  assert.equal((await call("dev", { action: "race" })).statusCode, 403);
+  const r = await call("desk", { action: "race" });
+  assert.deepEqual(
+    JSON.parse(r.body)
+      .results.map((x) => x.status)
+      .sort(),
+    [200, 409],
+  );
+  assert.equal((await call("desk")).body, before.body);
+  assert.equal(
+    (await call("dev", { action: "claim", id: "demo-race" })).statusCode,
+    400,
+  );
+});
+test("expired holds reopen atomically, collected bundles never expire", async (t) => {
+  const { id } = JSON.parse((await call("desk", bundle)).body);
+  const act = (key, action) => call(key, { id, action });
+  const start = Date.now();
+  const clock = t.mock.method(Date, "now", () => start);
+  assert.equal((await act("mira", "claim")).statusCode, 200);
+  clock.mock.mockImplementation(() => start + 899999);
+  assert.equal((await act("dev", "claim")).statusCode, 409);
+  clock.mock.mockImplementation(() => start + 900000);
+  assert.equal((await act("mira", "collect")).statusCode, 409);
+  assert.equal(
+    JSON.parse((await call("dev")).body).items.find((x) => x.id === id).state,
+    "Ready",
+  );
+  const race = await Promise.all(["mira", "dev"].map((k) => act(k, "claim")));
+  assert.deepEqual(race.map((r) => r.statusCode).sort(), [200, 409]);
+  const owner = JSON.parse(
+    race.find((r) => r.statusCode === 200).body,
+  ).volunteer.toLowerCase();
+  const collected = await act(owner, "collect");
+  assert.equal(collected.statusCode, 200);
+  assert.doesNotMatch(collected.body, /handoffCode|"pin"/);
+  clock.mock.mockImplementation(() => start + 3600000);
+  assert.equal((await act("mira", "claim")).statusCode, 409);
+});

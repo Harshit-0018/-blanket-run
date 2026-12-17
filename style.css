@@ -649,3 +649,88 @@ footer {
     margin-bottom: 10px;
   }
 }
+.race {
+  margin: 0 0 22px;
+  border: 1px solid #c7dace;
+  border-radius: 14px;
+  padding: 16px 20px;
+  background: #f1f8f2;
+}
+.race summary {
+  justify-content: flex-start;
+  color: #144838;
+  font-size: 15px;
+  font-weight: 600;
+}
+.race summary span {
+  white-space: nowrap;
+  background: #195742;
+  color: white;
+}
+.race summary svg {
+  margin-left: auto;
+}
+.race p,
+.race button,
+.results {
+  margin: 14px 0;
+}
+.results {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 14px;
+}
+.results > div {
+  padding: 16px;
+  border-left: 4px solid #277057;
+  border-radius: 10px;
+  background: white;
+}
+.results .lost {
+  border-color: #bf6d2f;
+}
+.results h3 {
+  margin: 4px 0;
+}
+.hold,
+.receipt,
+.verify {
+  background: #fff4df;
+  border: 0;
+  border-radius: 10px;
+  padding: 12px 16px;
+  margin-top: 16px;
+}
+.hold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #82430a;
+}
+.hold svg {
+  width: 16px;
+}
+.receipt summary {
+  color: #754317;
+  font-weight: 650;
+}
+.receipt strong {
+  display: block;
+  letter-spacing: 4px;
+  font: bold 24px monospace;
+  margin-top: 10px;
+}
+.verify {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  background: #edf5f0;
+}
+.verify label {
+  flex: 1 1 185px;
+  min-width: 0;
+}
+.verify button {
+  flex: 1 1 auto;
+}

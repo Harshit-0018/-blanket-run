@@ -42,14 +42,20 @@ test("embedded handler: claim race, ownership, delivery and readback", async () 
   });
   assert.equal(added.statusCode, 201);
   const { id } = JSON.parse(added.body);
-  const send = (key, action) => request("/api", key, { id, action });
+  let pin;
+  const send = (key, action) => request("/api", key, { id, action, pin });
   const keys = ["mira", "dev"];
   const results = await Promise.all(keys.map((key) => send(key, "claim")));
   assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409]);
   const i = results.findIndex((r) => r.statusCode === 200);
   assert.equal((await send(keys[1 - i], "collect")).statusCode, 409);
-  for (const step of ["collect", "deliver"])
-    assert.equal((await send(keys[i], step)).statusCode, 200);
+  assert.equal((await send(keys[i], "collect")).statusCode, 200);
+  pin = JSON.parse((await request("/api", "desk")).body).items[0].pin;
+  assert.equal((await send(keys[i], "deliver")).statusCode, 200);
+  assert.equal(
+    (await request("/api", "desk", { action: "race" })).statusCode,
+    200,
+  );
   assert.equal(
     JSON.parse((await request("/api", "desk")).body).items[0].state,
     "Delivered",

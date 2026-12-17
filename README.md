@@ -6,15 +6,21 @@ A campus collection desk, two volunteer sessions and a shared board for winter b
 
 Use Node 24 and npm. Run `npm ci`, then `npm start`. Open http://127.0.0.1:4173 in three tabs. Use **desk**, **mira** and **dev** respectively. These local codes only work with the local server. Local data persists in .drive. For a fresh simulation stop the server and rename that directory.
 
-1. At the desk list 12 blankets from Library steps. The destination defaults to the largest outstanding request. The desk can override it and overallocate, so check quantities.
+1. At the desk list 12 blankets from Library steps. For an empty board the requests are 40, 30 and 50 blankets. A 12-blanket bundle goes to Riverbend (30), the smallest request that can take the whole bundle. If none fits, the largest remaining request is suggested and a warning shows the surplus. The desk can override it and overallocate, so check quantities.
 2. Let both volunteers load the same Ready card. Claim from one tab, then try the other before the five-second refresh. If the second board refreshed already, it will show the owner instead. Use npm test for repeatable concurrent requests.
-3. The winner confirms pickup and then delivery. Check the journey and the delivered count at the desk.
+3. The winner has 15 minutes to confirm pickup. At the desk, refresh and expand **Reveal handover code** on the In transit card. In this simulation the coordinator shares the seven digits with the receiving shelter privately. At handoff the assigned volunteer gets them from the shelter and enters them to finish delivery. Check the journey and the delivered count at the desk.
 
 ## Why exactly one pickup wins
 
 React sends a command to the Node handler. In AWS the path is API Gateway HTTP API → Lambda → DynamoDB. The same handler serves the built assets and JSON API. Locally a loopback server and Dynalite run the same commands.
 
-Each bundle has a UUID key. A claim writes the owner and timestamp only when the stored state is Ready. DynamoDB checks the condition as part of the update. After one succeeds, stale requests get HTTP 409. Collection and delivery also require the same volunteer. Totals derive from records so repeated delivery attempts cannot increment a counter twice. A duplicate create request could create a second bundle. Refresh before retrying.
+Each bundle has a UUID key. A claim writes the owner and timestamp when the stored state is Ready or an uncollected hold has expired. The backend evaluates the 15-minute deadline when handling a request. A read shows an expired hold as Ready even before a replacement write. This avoids deleting the donation or needing a scheduled job. Once collected, a bundle cannot expire. Reclaiming replaces the prior claim timestamp, so the journey is not a permanent audit log. DynamoDB checks the condition as part of the update. After one succeeds, stale requests get HTTP 409. Collection and delivery also require the same volunteer. Totals derive from records so repeated delivery attempts cannot increment a counter twice. A duplicate create request could create a second bundle. Refresh before retrying.
+
+## Reproduce the race on screen
+
+On the coordinator board expand **Can two volunteers claim one bundle?** and select **Run claim race**. One server request launches two concurrent database writes through the same transition function used for volunteer claims. The display maps each write to its application status (200 or 409). Times measure the SDK calls, not browser latency. The reserved demo-race row is reused and excluded from every drive total. A per-run identifier prevents one run from claiming a different run’s test record.
+
+The seven-digit code is generated on collection. Only the coordinator session can read it through the app. It is stored on the table item until a conditional delivery write checks the owner, state and code and removes it. Do not show the code, Lambda environment or in-transit database item in a recording. This demo relies on a trusted coordinator and has no per-code attempt limit.
 
 ## Checks
 
