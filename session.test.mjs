@@ -98,3 +98,24 @@ test("browser tabs share a default drive, preserve their own drive and recover a
   t.mock.method(Date,"now",()=>next.expiresAt*1000);
   assert.equal(currentDrive(),null);
 });
+
+test("forecast uses IST night hours, caches, and fails without invented temperatures", async t=>{
+  const now=Date.UTC(2026,11,18,10,30);
+  const clock=t.mock.method(Date,"now",()=>now);
+  const time=Array.from({length:48},(_,i)=>(now-16*3600000)/1000+i*3600);
+  const temperatures=time.map((_,i)=>i===12?-5:i===28?6:14);
+  let calls=0;
+  t.mock.method(globalThis,"fetch",async url=>{
+    calls++;
+    assert.equal(url.hostname,"api.open-meteo.com");
+    return Response.json({current:{time:now/1000,temperature_2m:14},
+      hourly:{time,temperature_2m:temperatures}});
+  });
+  const read = status => send(null,null,null,status,"/api/forecast");
+  assert.equal((await read(200)).low,6);
+  assert.equal((await read(200)).current,14);
+  assert.equal(calls,1);
+  temperatures[28]=null;
+  clock.mock.mockImplementation(()=>now+16*60000);
+  await read(503);
+});

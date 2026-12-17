@@ -430,10 +430,51 @@ async function runRace({ workspace, expiresAt }) {
     return error(409, "Another trial overlapped. Run again.");
   return reply(200, { results, trial });
 }
+// A single reference city for the fictional campus. No visitor location or
+// drive data is sent to the forecast provider.
+let cachedForecast;
+let nextAttempt = 0;
+async function forecast(now) {
+  if (now < nextAttempt && cachedForecast && now >= cachedForecast.fetchedAt)
+    return reply(200, cachedForecast);
+  if (now < nextAttempt) return error(503, "Forecast unavailable.");
+  nextAttempt = now + 60000;
+  try {
+    const url = new URL("https://api.open-meteo.com/v1/forecast");
+    url.search = new URLSearchParams({
+      latitude: "28.6139", longitude: "77.2090", timezone: "Asia/Kolkata",
+      current: "temperature_2m", hourly: "temperature_2m",
+      forecast_days: "3", timeformat: "unixtime",
+    });
+    const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    if (!response.ok) throw Error();
+    const {current, hourly} = await response.json();
+    const ist = 19800000;
+    const local = new Date(now + ist);
+    const midnight = Date.UTC(local.getUTCFullYear(),local.getUTCMonth(),local.getUTCDate()) - ist;
+    // At 00:00–05:59 only use the remainder of the current night.
+    const start = Math.max(now, midnight + (local.getUTCHours() < 6 ? 0 : 18) * 3600000);
+    const end = midnight + (local.getUTCHours() < 6 ? 6 : 30) * 3600000;
+    const temps = hourly.time.flatMap((t,i) =>
+      t*1000 >= start && t*1000 <= end ? [hourly.temperature_2m[i]] : []);
+    if (temps.length !== Math.floor((end-start)/3600000)+1 ||
+        ![current.temperature_2m, ...temps].every(Number.isFinite) ||
+        !Number.isFinite(current.time) || Math.abs(now-current.time*1000)>3600000) throw Error();
+    cachedForecast = { current: current.temperature_2m, low: Math.min(...temps),
+      asOf: current.time*1000, fetchedAt: now, end };
+    nextAttempt = Math.min(now + 900000, end);
+    return reply(200, cachedForecast);
+  } catch {
+    cachedForecast = undefined;
+    return error(503, "Forecast unavailable.");
+  }
+}
+
 export async function handler(event) {
   const path = event.rawPath,
     method = event.requestContext.http.method;
   try {
+    if (path === "/api/forecast" && method === "GET") return await forecast(Date.now());
     if (path === "/api/workspaces" && method === "POST") {
       if (!table) return error(503, "Demo storage is not configured.");
       let mode;

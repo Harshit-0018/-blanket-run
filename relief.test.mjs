@@ -57,3 +57,12 @@ test("coverage ignores surplus and pending stock; custom pickups have no invente
   assert.equal(locate(" LIBRARY STEPS "), 0);
   assert.equal(summarize([]).minutes, null);
 });
+
+test("overnight suggestions never assign covered shelters and weigh cold and exposure", async () => {
+  const {suggestPriority} = await import("./relief.ts");
+  assert.equal(suggestPriority(4,0,24,100),0);
+  assert.equal(suggestPriority(14,5,4,0),0);
+  assert.equal(suggestPriority(10,20,4,0),1);
+  assert.equal(suggestPriority(5,19,13,2),2);
+  assert.equal(suggestPriority(5,19,13,0),1);
+});

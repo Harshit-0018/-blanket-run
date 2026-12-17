@@ -1,3 +1,4 @@
+import Weather from "./Weather";
 import React, { useState } from "react";
 import {
   ArrowRight,
@@ -572,7 +573,9 @@ export default function Operations({
               <p className="insight">
                 Riverbend receives {rec.critical} of 38 under priority dispatch
                 versus {base.critical} in directory order. {rec.left} left in
-                reserve.
+                reserve. {total(left)} still needed overall. {rec.trips.length} trips ·{" "}
+                {pct(supply - rec.left, rec.trips.length * 20)}% carrying capacity used ·{" "}
+                {rec.km.toFixed(1)} estimated one-way km.
               </p>
             )}
             {step >= 2 && (
@@ -681,6 +684,7 @@ export default function Operations({
               </label>
             </div>
             {!valid && <p role="alert">Enter whole numbers from 1 to 200.</p>}
+            <Weather needs={needs} wait={wait} apply={U} />
             {homes.map((h, i) => (
               <label className="urgency" key={h}>
                 {h} · {need[i]} needed

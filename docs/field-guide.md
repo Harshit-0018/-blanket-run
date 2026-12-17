@@ -59,3 +59,9 @@ The requested quantities jump from 26 to 76. At the default supply of 48, with 2
 | **Still unassigned across all shelters** | | **28** | **28** |
 
 Riverbend can cover its emergency hall, but Cedar House waits. Move the slider to 90 to cover all requests and leave 14 in reserve. Choose the first volunteer, confirm arrivals, then reset. The comparison is illustrative and does not establish real-world impact.
+
+## Overnight dispatch in Plan
+
+Use the reference New Delhi forecast from [Open-Meteo](https://open-meteo.com/) or explicitly select **Simulate 4°C**. The campus is fictional and its shelters share the city forecast. The server retrieves no visitor location. It caches current conditions and the overnight hourly minimum through 06:00 IST for up to 15 minutes. Before 06:00, it uses only the remaining night. If live data is unavailable, manual planning still works.
+
+Open **Review suggestions**, optionally enter aggregate counts of people without indoor shelter, then select **Apply to preview**. The score is an illustrative dispatch rule. It is not a medical assessment. The coordinator can override each selection and must review loads before listing. No exposure counts are stored. See the [forecast API](https://open-meteo.com/en/docs) and [terms](https://open-meteo.com/en/terms) before commercial use.

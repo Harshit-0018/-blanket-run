@@ -122,3 +122,11 @@ export function allocate(
     critical: total(trips.filter((t) => t.priority === 2).map((t) => t.qty)),
   };
 }
+
+// Dispatch heuristic for the exercise, not a medical risk classification.
+export function suggestPriority(low: number, need: number, hours: number, exposed: number) {
+  if (need <= 0) return 0;
+  const cold = low <= 5 ? 2 : low <= 10 ? 1 : 0;
+  const pressure = Number(need >= 20) + Number(hours >= 12) + Number(exposed > 0);
+  return cold + pressure >= 4 ? 2 : cold + pressure >= 2 ? 1 : 0;
+}

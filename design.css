@@ -348,3 +348,12 @@ button, summary, .icon {min-height: 44px}
 .tour li + li {margin-top: 6px}
 .tour p {padding-bottom: 14px}
 .tour + .hero {margin-top: 12px}
+.forecast {background: #eef5f3; border: 1px solid var(--line); border-radius: 12px; margin: 20px 0; padding: 16px}
+.forecast h2 {font-size: 17px}
+.forecast small {display: block; margin: 6px 0; font-weight: 400}
+.forecast [role=status] {margin-top: 12px; font-size: 15px}
+.forecast .row {flex-wrap: wrap; gap: 2px}
+.forecast a {color: var(--green); font-size: 13px}
+.forecast details {margin-top: 0; padding-top: 4px; border-color: #cadaD3}
+.forecast summary {color: var(--forest); font-weight: 700}
+.forecast .link {padding: 6px}
