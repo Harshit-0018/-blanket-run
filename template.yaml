@@ -1,7 +1,58 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Blanket Run public judging demo with three selectable roles.
+Parameters:
+  EscalationEmail:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Optional operations email. Confirm the SNS subscription to receive missed pickup alarms.
+Conditions:
+  HasRecipient: !Not [!Equals [!Ref EscalationEmail, '']]
 Resources:
+  OperationsEmail:
+    Type: AWS::SNS::Subscription
+    Condition: HasRecipient
+    Properties:
+      Protocol: email
+      Endpoint: !Ref EscalationEmail
+      TopicArn: !Ref MissedPickupTopic
+  Live:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub '${AWS::StackName}-live'
+      ProtocolType: WEBSOCKET
+      RouteSelectionExpression: '$request.body.action'
+  LiveIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Live
+      IntegrationType: AWS_PROXY
+      IntegrationMethod: POST
+      IntegrationUri: !Sub 'arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Drive.Arn}/invocations'
+  LiveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref Live
+      RouteKey: '$default'
+      Target: !Sub 'integrations/${LiveIntegration}'
+  LivePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Drive
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Live}/live/*'
+  LiveStage:
+    Type: AWS::ApiGatewayV2::Stage
+    DependsOn: LiveRoute
+    Properties:
+      ApiId: !Ref Live
+      StageName: live
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 20
+        ThrottlingRateLimit: 10
   # Preserve the original drive on stack updates. The demo Lambda has no access.
   Bundles:
     Type: AWS::DynamoDB::Table
@@ -58,11 +109,15 @@ Resources:
       MemorySize: 256
       Environment:
         Variables:
+          LIVE_URL: !Sub 'wss://${Live}.execute-api.${AWS::Region}.${AWS::URLSuffix}/live'
           SESSION_TABLE: !Ref Sessions
       Policies:
         - Statement:
             - Effect: Allow
-              Action: ['dynamodb:GetItem','dynamodb:Query','dynamodb:PutItem','dynamodb:UpdateItem']
+              Action: execute-api:ManageConnections
+              Resource: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Live}/live/POST/@connections/*'
+            - Effect: Allow
+              Action: ['dynamodb:DeleteItem','dynamodb:GetItem','dynamodb:Query','dynamodb:PutItem','dynamodb:UpdateItem']
               Resource: !GetAtt Sessions.Arn
             - Effect: Allow
               Action: 'dynamodb:Query'

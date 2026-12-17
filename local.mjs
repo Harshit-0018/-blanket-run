@@ -37,8 +37,8 @@ export async function local(memory = false) {
   return { handler, server };
 }
 if (import.meta.main) {
-  const { handler } = await local();
-  createServer(async (req, res) => {
+  const { handler } = await local(process.env.LOCAL_TEST === "1");
+  const http = createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
     const r = await handler({
@@ -49,5 +49,20 @@ if (import.meta.main) {
     });
     res.writeHead(r.statusCode, r.headers);
     res.end(r.body);
-  }).listen(4173, "127.0.0.1", () => console.log("http://127.0.0.1:4173"));
+  });
+  const { WebSocketServer } = await import("ws");
+  const { localSockets } = await import("./api.mjs");
+  new WebSocketServer({server:http,path:"/live",maxPayload:512}).on("connection", socket=>{
+    const connectionId=crypto.randomUUID();
+    localSockets.set(connectionId,socket);
+    socket.on("error",()=>socket.terminate());
+    socket.once("close",()=>localSockets.delete(connectionId));
+    socket.once("message",async body=>{
+      try {
+        const result=await handler({requestContext:{connectionId,routeKey:"$default"},body:String(body)});
+        if(result.statusCode!==200) socket.close();
+      } catch { socket.close(); }
+    });
+  });
+  http.listen(4173, "127.0.0.1", () => console.log("http://127.0.0.1:4173"));
 }

@@ -82,8 +82,11 @@ async function openWorkspace(mode) {
         delivered: ago(52) },
     );
   }
-  const writes = items.map(item => ({
-    Put: { TableName: table, Item: { id: randomUUID(), ...item, ...scope },
+  items.push({id:configId, revision:0, targets:[15,12,18], mode, jacket:true});
+  if (mode === "sample") items.push({pickup:"Student Centre", shelter:2, qty:8,
+    state:"Ready", created:ago(5), jacket:true});
+  const writes = items.map(({jacket, ...item}) => ({
+    Put: { TableName: table, Item: { id: randomUUID(), ...item, ...scope, workspace:scope.workspace + (jacket ? ":jackets" : "") },
       ConditionExpression: "attribute_not_exists(id)" },
   }));
   if (localOnly) {
@@ -493,7 +496,7 @@ async function sweep(now) {
         ExpressionAttributeValues: {":nonce":row.reservation, ":at":row.claimed, ":owner":row.volunteer,
           ":claimed":"Claimed", ":ready":"Ready", ":end":row.claimed + hold},
       }));
-      if (row.expiresAt * 1000 > now) reopened++;
+      if (row.expiresAt * 1000 > now) { reopened++; await notify(row.workspace); }
     } catch (e) {
       if (e.name !== "ConditionalCheckFailedException") throw e;
     }
@@ -512,12 +515,68 @@ function metric(name, value = 1) {
   }));
 }
 
+
+function partition(headers) {
+  const key = headers?.["x-workspace"];
+  const resource = headers?.["x-resource"] ?? "blankets";
+  if (typeof key !== "string" || !/^[a-f0-9-]{36}$/.test(key) ||
+    !["blankets","jackets"].includes(resource)) return null;
+  return key + (resource === "jackets" ? ":jackets" : "");
+}
+
+// Subscriptions live outside board partitions. Only send invalidation signals.
+// A reconnect fetches the latest role-filtered snapshot over HTTP.
+export const localSockets = new Map();
+async function signal(id, data) {
+  if (localOnly) return localSockets.get(id)?.send(data);
+  const {ApiGatewayManagementApiClient, PostToConnectionCommand} =
+    await import("@aws-sdk/client-apigatewaymanagementapi");
+  const client = new ApiGatewayManagementApiClient({
+    endpoint:process.env.LIVE_URL.replace("wss:", "https:"), maxAttempts:1
+  });
+  await client.send(new PostToConnectionCommand({ConnectionId:id,Data:Buffer.from(data)}),
+    {abortSignal:AbortSignal.timeout(1200)});
+}
+async function subscribe({requestContext:ctx,body}) {
+  if (ctx.routeKey !== "$default") return reply(200,{});
+  let input;
+  try { input = JSON.parse(body); } catch { return error(400,"Invalid subscription"); }
+  const workspace = partition(input);
+  const config = workspace && await capacity(workspace);
+  const now = Math.floor(Date.now()/1000);
+  if (!config || config.expiresAt <= now) return error(403,"Inactive drive");
+  const id = ctx.connectionId;
+  await db.send(new PutCommand({TableName:table, Item:{
+    workspace:"live:"+workspace, id, expiresAt:Math.min(config.expiresAt,now+7200)
+  }}));
+  await signal(id,"ready");
+  return reply(200,{});
+}
+async function notify(workspace) {
+  if (!process.env.LIVE_URL && !localSockets.size) return;
+  try {
+    const page = await db.send(new QueryCommand({TableName:table,ConsistentRead:true,
+      KeyConditionExpression:"#w = :w",ExpressionAttributeNames:{"#w":"workspace"},
+      ExpressionAttributeValues:{":w":"live:"+workspace}}));
+    await Promise.allSettled(page.Items.filter(x=>x.expiresAt*1000>Date.now()).map(async row=>{
+      try { await signal(row.id,"changed"); }
+      catch(e) {
+        if (e.name==="GoneException") {
+          const {DeleteCommand}=await import("@aws-sdk/lib-dynamodb");
+          await db.send(new DeleteCommand({TableName:table,Key:{workspace:row.workspace,id:row.id}}));
+        } else metric("SignalFailures");
+      }
+    }));
+  } catch { metric("SignalFailures"); }
+}
 export async function handler(event) {
+  if (event.requestContext?.connectionId) return subscribe(event);
   if (!event.requestContext && event.task === "check-holds") return sweep(Date.now());
   const result = await serve(event);
   if (event.rawPath === "/api" && event.requestContext.http.method === "POST") {
     let action;
     try { action = JSON.parse(event.body)?.action; } catch { return result; }
+    if (result.statusCode < 300 && action !== "race") await notify(partition(event.headers));
     if (action === "claim" && result.statusCode === 409) metric("ClaimConflicts");
     if (result.statusCode === 200) {
       if (action === "claim") metric("PickupsClaimed");
@@ -557,7 +616,7 @@ async function serve(event) {
         headers: {
           "content-type": mime,
           "content-security-policy":
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
+            `default-src 'self'; connect-src 'self' ${process.env.LIVE_URL || "ws://127.0.0.1:4173 ws://localhost:4173"}; img-src data: https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'`,
         },
         body: await readAsset(name),
       };
@@ -565,10 +624,21 @@ async function serve(event) {
     if (!table) return error(503, "Demo storage is not configured.");
     const actor = roles.get(event.headers?.["x-demo-role"]);
     if (!actor) return error(401, "Choose a demo role.");
-    const workspace = event.headers?.["x-workspace"];
-    if (typeof workspace !== "string" || !/^[a-f0-9-]{36}$/.test(workspace))
+    const workspace = partition(event.headers);
+    if (!workspace)
       return error(401, "Open a demo drive first.");
     let config = await capacity(workspace);
+    // Upgrade still-active drives created before multiple supplies were available.
+    if (!config && workspace.endsWith(":jackets") && method === "GET") {
+      const original = await capacity(event.headers["x-workspace"]);
+      if (original && original.expiresAt > Math.floor(Date.now()/1000)) {
+        try {
+          await db.send(new PutCommand({TableName:table,ConditionExpression:"attribute_not_exists(id)",
+            Item:{workspace,id:configId,revision:0,targets:[15,12,18],mode:original.mode,expiresAt:original.expiresAt}}));
+        } catch(e) { if (!conflict(e)) throw e; }
+        config=await capacity(workspace);
+      }
+    }
     if (!config || config.expiresAt <= Math.floor(Date.now() / 1000))
       return error(410, "This demo ended. Choose a new drive.");
     if (method === "GET") {
@@ -585,6 +655,7 @@ async function serve(event) {
       const now = Date.now();
       return reply(200, {
         actor,
+        socket: process.env.LIVE_URL || (localOnly ? "/live" : null),
         serverTime: now,
         targets: config.targets,
         revision: config.revision,

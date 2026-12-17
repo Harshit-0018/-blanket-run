@@ -28,4 +28,12 @@ Open the Board output and repeat the walkthrough. Inspect the matching table ite
 
 The CloudFormation package provisions a sparse DueHolds index and a five-minute EventBridge schedule. Claim expiry remains enforced at 15 minutes independently of that schedule. A sweep can reopen up to 25 overdue pickups per invocation and checks the original owner, claim time and reservation ID. Local runs use read-time expiry and exercise the sweep in tests.
 
-The DashboardName output identifies the CloudWatch dashboard. Metrics aggregate all judging sessions and exclude isolated test races. MissedPickups counts holds reopened by the sweep, so it excludes pickups reclaimed beforehand. The alarm publishes on entering ALARM state. The MissedPickupTopicArn output is an SNS topic with no automatic recipients. Add and confirm a subscription only if you want notifications. Review ongoing scheduling, metrics, alarm, dashboard, index and notification charges before deploying. Delete the demo stack only after saving any records you need.
+The DashboardName output identifies the CloudWatch dashboard. Metrics aggregate all judging sessions and exclude isolated test races. MissedPickups counts holds reopened by the sweep, so it excludes pickups reclaimed beforehand. The alarm publishes on entering ALARM state. The MissedPickupTopicArn output is an SNS topic with no recipients by default. Add and confirm a subscription only if you want notifications. Review ongoing scheduling, metrics, alarm, dashboard, index and notification charges before deploying. Delete the demo stack only after saving any records you need.
+
+## Verify live dispatch
+
+The stack provisions an API Gateway WebSocket stage and the Lambda permission to post connection updates. Subscriptions use a separate DynamoDB partition per drive and supply with a maximum two-hour TTL. Only ready and changed signals travel back over the socket. Role-specific records are fetched over HTTP. Connection minutes, messages and additional reads can incur charges.
+
+After the update, check for **Live updates** in two tabs. Reroute West Gate and verify the Dev prompt appears without refreshing. Switch one tab to Jackets and confirm its totals stay independent. Disconnect WebSockets to check **Auto refresh**. Reconnect and verify current assignments. Use fictional data only.
+
+Leave EscalationEmail empty to skip email. To enable it, enter an authorised operations address when deploying and confirm the SNS email. Test with a practice reservation left untouched for 15 minutes. Verify its board alert, then check the next scheduled sweep, CloudWatch MissedPickups metric and SNS delivery on transition into ALARM. The alarm aggregates the stack. Consecutive misses during one alarm do not send separate emails.

@@ -1,3 +1,4 @@
+const Geography = React.lazy(()=>import("./Geography"));
 import Weather from "./Weather";
 import React, { useState } from "react";
 import {
@@ -26,6 +27,7 @@ import type { Bundle } from "./main";
 import "./operations.css";
 type Leg = { p: number; i: number; qty: number; state: string };
 type Props = {
+  resource:string;
   targets: number[];
   items: Bundle[];
   page: string;
@@ -248,12 +250,14 @@ function Stats({ data }: { data: [string, string | number][] }) {
   );
 }
 export default function Operations({
+  resource,
   targets,
   items,
   page,
   admin,
   review,
 }: Props) {
+  const [geo,setGeo]=useState(false);
   const [focus, F] = useState(-1),
     [p, P] = useState(0),
     [qty, Q] = useState("36"),
@@ -334,7 +338,7 @@ export default function Operations({
             <Truck />
             <div>
               <b>
-                {t.qty} blankets → {t.name}
+                {t.qty} {resource} → {t.name}
               </b>
               <small>
                 {t.km.toFixed(2)} km · {stages[t.priority]} priority{" "}
@@ -453,8 +457,8 @@ export default function Operations({
                 </div>
               ))}
               <p>
-                {data.covered} of {total(targets)} requested blankets delivered.
-                Extra blankets at one shelter cannot close a gap at another.
+                {data.covered} of {total(targets)} requested {resource} delivered.
+                Extra {resource} at one shelter cannot close a gap at another.
               </p>
             </section>
             <section className="panel">
@@ -468,7 +472,7 @@ export default function Operations({
                   <div className="event row" key={s}>
                     <b>{s}</b>
                     {rows.length} {rows.length === 1 ? "trip" : "trips"} ·{" "}
-                    {total(rows.map((r) => r.qty))} blankets
+                    {total(rows.map((r) => r.qty))} {resource}
                   </div>
                 );
               })}
@@ -521,9 +525,9 @@ export default function Operations({
             <p aria-live="polite">
               {
                 [
-                  "Three shelters request 26 more blankets. No supplies have arrived yet.",
-                  "Requests rise to 76. Riverbend opens an emergency hall and needs 38 blankets urgently. North Street is high priority.",
-                  "Choose how many blankets arrive. Each volunteer can carry 20. Compare priority dispatch with serving shelters in directory order.",
+                  `Three shelters request 26 more ${resource}. No supplies have arrived yet.`,
+                  `Requests rise to 76. Riverbend opens an emergency hall and needs 38 ${resource} urgently. North Street is high priority.`,
+                  `Choose how many ${resource} arrive. Each volunteer can carry 20. Compare priority dispatch with serving shelters in directory order.`,
                   "Both volunteers want the first load. Choose whose request arrives first in this simulation. Use the board’s claim race to test the actual database.",
                   "All planned loads have arrived. The remaining shortfall shows where the next donation should go.",
                 ][step]
@@ -551,7 +555,7 @@ export default function Operations({
             )}
             {step === 2 && (
               <label>
-                Donation · {supply} blankets
+                Donation · {supply} {resource}
                 <input
                   type="range"
                   min="10"
@@ -580,7 +584,7 @@ export default function Operations({
             )}
             {step >= 2 && (
               <table className="trade">
-                <caption>Blankets assigned by strategy</caption>
+                <caption>{resource==="jackets"?"Jackets":"Blankets"} assigned by strategy</caption>
                 <thead>
                   <tr>
                     <th>Shelter</th>
@@ -663,7 +667,7 @@ export default function Operations({
             </label>
             <div className="pair">
               <label>
-                Blankets
+                {resource==="jackets"?"Jackets":"Blankets"}
                 <input
                   type="number"
                   min="1"
@@ -745,7 +749,8 @@ export default function Operations({
         </div>
       ) : (
         <div className="opGrid">
-          <section className="panel">{map}</section>
+          <section className="panel"><div className="stock"><button aria-pressed={!geo} onClick={()=>setGeo(false)}>Campus</button><button aria-pressed={geo} onClick={()=>setGeo(true)}>Geographic map</button></div>
+            {geo ? <React.Suspense fallback={<p>Loading map…</p>}><Geography legs={legs} focus={focus} choose={F} needs={needs}/></React.Suspense> : map}</section>
           <section className="panel">
             <h2>
               <MapPin />
@@ -783,7 +788,7 @@ export default function Operations({
                     {b.pickup} → {homes[b.shelter]}
                   </b>
                   <p>
-                    {b.qty} blankets · {b.state} · {b.volunteer || "Unassigned"}
+                    {b.qty} {resource} · {b.state} · {b.volunteer || "Unassigned"}
                   </p>
                   <small>
                     {locate(b.pickup) < 0

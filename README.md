@@ -16,6 +16,15 @@ Two volunteers see the same stack of blankets at the library. Both tap **Claim p
 
 *Local demonstration with fictional records. The screenshot shows an earlier scenario. In the new sample, Riverbend has an incoming surplus, so unmet requests elsewhere remain visible.*
 
+## Live dispatch and winter supplies
+
+- Open Coordinator and Dev in separate tabs of the same profile. **Live updates** indicates a connected WebSocket. Change West Gate’s destination and watch Dev’s acknowledgment prompt appear automatically.
+- Switch to **Jackets** for an independent inventory, requests, planner and coverage report. The sample begins with eight jackets at Student Centre. Each tab remembers its supply on reload. Selecting a supply returns to its board and clears unsaved planning previews.
+- Choose **Map → Geographic map** to explore four pickup sites and three shelters. Select a marker or route to filter assignments. These fictional coordinates around Delhi match the campus sketch at roughly 10 metres per diagram unit. Lines show direct distances. Custom pickups stay unlocated.
+- A missed hold reopens the pickup and flags it on the selected supply board until reclaimed. See [deployment](docs/deploy.md) for optional operations email.
+
+The geographic layer uses [Leaflet](https://leafletjs.com/) and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Street tiles are fetched only when opening the layer. The markers and campus diagram work without them. Follow the [tile policy](https://operations.osmfoundation.org/policies/tiles/) for deployments.
+
 ## When plans change
 
 **Before pickup**, the assigned volunteer can select **Release reservation**. Another volunteer can claim the bundle immediately. A unique reservation ID prevents a delayed release or pickup confirmation from changing a later claim by the same person.
@@ -109,7 +118,7 @@ Local records persist in `.drive`. Stop the server and rename that directory for
 
 [React board](main.tsx) · [Request handler](api.mjs) · [SAM template](template.yaml) · [Console packaging](console-build.mjs) · [Deployment guide](docs/deploy.md)
 
-The browser polls every five seconds, so two screens can legitimately show the same bundle as available. The API maps the public demo role to one of three personas and checks action permissions on the server. DynamoDB checks the claim condition **inside the update**, even if both screens are stale.
+The browser listens for workspace and supply-specific invalidations, reconciles every 20 seconds and falls back to five-second polling when disconnected, so two screens can legitimately show the same bundle as available. The API maps the public demo role to one of three personas and checks action permissions on the server. DynamoDB checks the claim condition **inside the update**, even if both screens are stale.
 
 ```mermaid
 sequenceDiagram
@@ -149,12 +158,12 @@ A second desk can change demand while the first is reviewing it. The API checks 
 
 ## Test evidence
 
-[Live AWS results](#verified-aws-walkthrough) · **33 automated checks passed locally**. The [GitHub Chromium run](https://github.com/Harshit-0018/-blanket-run/actions/runs/50113825760) passed the desktop and mobile walkthroughs.
+[Live AWS results](#verified-aws-walkthrough) · **35 automated checks passed locally**. The [GitHub Chromium run](https://github.com/Harshit-0018/-blanket-run/actions/runs/50113825760) passed the desktop and mobile walkthroughs.
 
 | Local check | Result | Reproduce |
 | --- | --- | --- |
 | [Backend](test.mjs) | 13 passed, including passwordless role selection, reservation release, hold expiry, rejected handovers, duplicate retries and competing listings | `npm test` |
-| [Workspaces](session.test.mjs) | 7 passed, covering scheduled recovery, the forecast fallback, isolation, sample workflows, expiry and tab sharing | `npm test` |
+| [Workspaces](session.test.mjs) | 9 passed, covering supply and socket isolation, scheduled recovery, the forecast fallback, isolation, sample workflows, expiry and tab sharing | `npm test` |
 | [Routing](routing.test.mjs) | 7 passed, covering capacity contention, competing delivery, acknowledgment, code rotation and legacy records | `npm test` |
 | [Planning and impact](relief.test.mjs) | 4 passed, including 72 stock, demand and capacity combinations, ranking and capped coverage | `npm test` |
 | [Packaged Lambda](console-test.mjs) | 2 passed, covering asset integrity and the delivery workflow | `npm run console` |

@@ -6,6 +6,8 @@ with sync_playwright() as pw:
     context = browser.new_context()
     def login(code, width):
         p = context.new_page()
+        # Keep Dev stale on purpose for the conditional-write conflict check.
+        if code == "dev": p.route_web_socket("**/live", lambda ws: None)
         p.set_viewport_size({"width":width,"height":900})
         p.set_default_timeout(8000)
         p.goto("http://127.0.0.1:4173")

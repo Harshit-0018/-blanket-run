@@ -140,3 +140,48 @@ test("scheduled expiry is idempotent and skips collections and newer claims",asy
   assert.equal(latest.state,"Claimed");
   assert(!latest.expired && !latest.previous);
 });
+
+test("jacket stock has independent requests, claims and role-filtered handover",async()=>{
+  const {workspace}=await open();
+  async function jacket(role,body,status=200,resource="jackets"){
+    const r=await handler({rawPath:"/api",headers:{"x-workspace":workspace,"x-resource":resource,"x-demo-role":role},
+      requestContext:{http:{method:body?"POST":"GET"}},body:JSON.stringify(body)});
+    assert.equal(r.statusCode,status,r.body);
+    return JSON.parse(r.body);
+  }
+  const before=await board(workspace);
+  const stock=await jacket("desk");
+  assert.deepEqual(stock.targets,[15,12,18]);
+  assert.equal(stock.items.length,1);
+  const id=stock.items[0].id;
+  await jacket("dev",undefined,401,"unknown");
+  await send(workspace,"dev",{action:"claim",id},409);
+  const {reservation}=await jacket("dev",{action:"claim",id});
+  await jacket("dev",{action:"collect",id,reservation});
+  const {pin}=(await jacket("desk")).items[0];
+  assert.ok(pin);
+  assert.equal((await jacket("dev")).items[0].pin,undefined);
+  await jacket("dev",{action:"deliver",id,pin});
+  assert.equal((await jacket("desk")).items[0].state,"Delivered");
+  assert.deepEqual((await board(workspace)).items,before.items);
+});
+
+test("WebSocket subscriptions are scoped to an active workspace and supply type",async t=>{
+  const {localSockets}=await import("./api.mjs");
+  const {workspace}=await open();
+  const received=[];
+  localSockets.set("observer",{send:msg=>received.push(msg)});
+  t.after(()=>localSockets.delete("observer"));
+  const watch=id=>handler({requestContext:{connectionId:"observer",routeKey:"$default"},
+    body:JSON.stringify({"x-workspace":id,"x-resource":"jackets"})});
+  assert.equal((await watch(crypto.randomUUID())).statusCode,403);
+  assert.equal((await watch(workspace)).statusCode,200);
+  await send(workspace,"dev",{action:"claim",id:(await board(workspace)).items[0].id});
+  assert.deepEqual(received,["ready"]);
+  const create=async id=>handler({rawPath:"/api",headers:{"x-workspace":id,"x-resource":"jackets","x-demo-role":"desk"},
+    requestContext:{http:{method:"POST"}},body:JSON.stringify({action:"create",pickup:"West Gate",qty:3,shelter:0})});
+  await create((await open()).workspace);
+  assert.deepEqual(received,["ready"]);
+  assert.equal((await create(workspace)).statusCode,201);
+  assert.deepEqual(received,["ready","changed"]);
+});

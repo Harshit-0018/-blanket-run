@@ -1,3 +1,4 @@
+import {useLive} from "./live";
 import { currentDrive, pinnedDrive, enterDrive, forgetDrive, type Mode } from "./workspace";
 import Hills from "./Hills";
 import {
@@ -87,6 +88,21 @@ const demoRoles = [
 ];
 
 function App() {
+  const [resource, setResource] = useState(()=>pinnedDrive() && sessionStorage.demoRole &&
+    sessionStorage.supply==="jackets"?"jackets":"blankets");
+  function change(name:string) {
+    sessionStorage.supply=name;
+    setResource(name);
+  }
+  return <DriveBoard key={resource} resource={resource} change={change}/>;
+}
+function DriveBoard({resource,change}:{resource:string;change:(name:string)=>void}) {
+  const unit=resource.slice(0,-1);
+  const title=resource==="jackets"?"Jackets":"Blankets";
+  const [socket,setSocket]=useState("");
+  const onNotice=useRef<()=>void>(()=>{});
+  const notice=useRef(()=>onNotice.current());
+
   const [drive, setDrive] = useState(currentDrive);
   const [mode, setMode] = useState<Mode>("sample");
   const [fresh, setFresh] = useState(false);
@@ -98,6 +114,7 @@ function App() {
     B(true);
     M("");
     try {
+      sessionStorage.supply=resource;
       const joined = await enterDrive(mode, fresh);
       setDrive(joined);
       setFresh(false);
@@ -153,10 +170,12 @@ function App() {
   }, [items.some((b) => b.expires), page]);
   function accept(snapshot: {
     items: Bundle[];
+    socket?: string;
     serverTime: number;
     targets: number[];
     revision: number;
   }) {
+    setSocket(snapshot.socket ?? "");
     I(snapshot.items);
     setTargets(snapshot.targets ?? defaults);
     setRevision(snapshot.revision ?? 0);
@@ -193,7 +212,7 @@ function App() {
       const res = await fetch("/api", {
         method: body ? "POST" : "GET",
         headers: {
-          "x-workspace": workspace, "x-demo-role": selected,
+          "x-resource":resource, "x-workspace": workspace, "x-demo-role": selected,
           "content-type": "application/json",
         },
         body: JSON.stringify(body),
@@ -212,7 +231,7 @@ function App() {
 
         const fresh = await fetch("/api", {
           signal: AbortSignal.timeout(8000),
-          headers: { "x-workspace": workspace, "x-demo-role": selected },
+          headers: { "x-resource":resource, "x-workspace": workspace, "x-demo-role": selected },
         }).then((r) => r.json());
         if (fresh.items && seq.current === n) {
           if (body && "action" in body && body.action === "release") {
@@ -286,7 +305,7 @@ function App() {
           "In transit":
             "Pickup confirmed. Ask the shelter for the handover code.",
           Delivered:
-            "Delivery confirmed. " + outcome.qty + " blankets recorded.",
+            "Delivery confirmed. " + outcome.qty + " " + resource + " recorded.",
         };
         const action = "action" in data ? data.action : "";
         M(
@@ -355,27 +374,32 @@ function App() {
     }
     if (role) void sync();
   }, []);
+  const live=useLive(socket,drive?.workspace ?? "",resource,notice.current);
   useEffect(() => {
     if (!actor || busy || page === "Cold wave" || (open && retry)) return;
-    let reading = false;
+    let reading = false, queued=false, stopped=false;
     const refresh = async () => {
-      if (document.hidden || reading) return;
+      if (document.hidden || stopped) return;
+      if (reading) { queued=true; return; }
       reading = true;
       try {
         await sync(undefined, true);
       } finally {
         reading = false;
+        if(queued){queued=false; void refresh();}
       }
     };
-    const timer = setInterval(refresh, 5000);
+    onNotice.current=refresh;
+    const timer = setInterval(refresh, live ? 20000 : 5000);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("online", refresh);
     return () => {
+      stopped=true; onNotice.current=()=>{};
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("online", refresh);
     };
-  }, [actor, busy, page, open, retry]);
+  }, [actor, busy, page, open, retry, live]);
   const list = items.filter(
     (b) =>
       tab === "All" ||
@@ -461,8 +485,8 @@ function App() {
         Shelter requests
       </h2>
       <p>
-        {remaining ? remaining + (remaining === 1 ? " blanket" : " blankets") + " still needed"
-          : "No additional blankets needed"}
+        {remaining ? remaining + " " + (remaining === 1 ? unit : resource) + " still needed"
+          : "No additional "+resource+" needed"}
       </p>
       {homes.map((h, i) => {
         const group = items.filter((b) => b.shelter === i),
@@ -555,7 +579,7 @@ function App() {
               : k === "expired"
                 ? "lost the hold on"
                 : k}{" "}
-            {b.qty} blankets
+            {b.qty} {resource}
           </b>
           <br />
           <small>
@@ -673,9 +697,20 @@ function App() {
           <>
             <div className="workspaceNote">
               <strong>{drive?.mode === "sample" ? "Sample drive" : "Practice drive"} · {drive?.workspace.slice(0, 6)}</strong>
-              <small>Fictional data · Ends {fmt((drive?.expiresAt ?? 0) * 1000)} IST</small>
+              <div className="stock" role="group" aria-label="Relief supplies">
+                {["Blankets","Jackets"].map(name=><button key={name} disabled={busy||open}
+                  aria-pressed={title===name} onClick={()=>change(name.toLowerCase())}>{name}</button>)}
+              </div>
+              <small>{offline?"Offline":live?"Live updates":"Auto refresh"} · Fictional data · Ends {fmt((drive?.expiresAt ?? 0) * 1000)} IST</small>
             </div>
-            {page === "Board" && drive?.mode === "sample" && (
+            {page==="Board" && items.some(b=>b.state==="Ready" && b.expired) &&
+              <section className="reassign" role="status">
+                <strong>{admin?"Reassignment needed":"Pickup reopened"} · {title}</strong>
+                {items.filter(b=>b.state==="Ready" && b.expired).map(b=>
+                  <p key={b.id}>{b.pickup} · {b.qty} {resource} · {b.previous} missed the pickup window.</p>)}
+                <button className="link" onClick={()=>{T("Ready");setQuery("");document.querySelector(".metrics")?.scrollIntoView();}}>Show ready pickups</button>
+              </section>}
+            {resource==="blankets" && page === "Board" && drive?.mode === "sample" && (
               <details className="tour">
                 <summary><HandHeart /> Quick walkthrough · Sample drive <ChevronDown /></summary>
                 <ol>
@@ -690,7 +725,7 @@ function App() {
               <>
                 {offline && <p role="status" className="network">Connection interrupted. Showing the last synced drive.</p>}
                 {!open && message}
-                <Operations
+                <Operations resource={resource}
                   key={page}
                   targets={targets}
                   items={items}
@@ -718,7 +753,7 @@ function App() {
                     <p>
                       {admin
                         ? remaining === 0 ? done >= sum(items) ? "All shelter requests fulfilled." : "All requests covered. Deliveries are pending." : remaining +
-                          (remaining === 1 ? " blanket" : " blankets") +
+                          " " + (remaining === 1 ? unit : resource) +
                           " still needed across the drive."
                         : items.filter((b) => b.state === "Ready").length +
                           (items.filter((b) => b.state === "Ready").length === 1
@@ -734,7 +769,7 @@ function App() {
                 </section>
                 <div className="metrics" role="group" aria-label="Drive totals">
                   {[
-                    [Layers, total, "Blankets listed"],
+                    [Layers, total, title+" listed"],
                     [
                       Box,
                       items.filter((b) => b.state === "Ready").length,
@@ -745,7 +780,7 @@ function App() {
                       sum(items.filter((b) => b.state === "In transit")),
                       "In transit",
                     ],
-                    [CheckCircle2, done, "Blankets delivered"],
+                    [CheckCircle2, done, title+" delivered"],
                   ].map(([Icon, value, title]: any) => (
                     <div key={title}>
                       <Icon />
@@ -963,7 +998,7 @@ function App() {
                             <div className="row meta">
                               <div>
                                 <Layers />
-                                <strong>{b.qty} {b.qty === 1 ? "blanket" : "blankets"}</strong> <UserRound />
+                                <strong>{b.qty} {b.qty === 1 ? unit : resource}</strong> <UserRound />
                                 {b.volunteer || "Unassigned"}
                               </div>
                               {!admin && next && next[0] !== "deliver" && (
@@ -1023,7 +1058,7 @@ function App() {
                                 <strong>Destination needs review</strong>
                                 <p>
                                   {homes[b.shelter]} has room for {room} of
-                                  these {b.qty} blankets.
+                                  these {b.qty} {resource}.
                                 </p>
                                 {alternate === undefined ? (
                                   <p>
@@ -1265,7 +1300,7 @@ function App() {
                     </datalist>
                   </label>
                   <label>
-                    Blankets
+                    {title}
                     <input
                       required
                       readOnly={page === "Plan"}
@@ -1300,7 +1335,7 @@ function App() {
                       : Number(qty) > needs[destination]
                         ? "This exceeds the outstanding request by " +
                           (Number(qty) - needs[destination]) +
-                          " blankets."
+                          " " + resource + "."
                         : remaining
                           ? manual
                             ? "Selected destination. Confirm the quantity and shelter before listing."

@@ -357,3 +357,15 @@ button, summary, .icon {min-height: 44px}
 .forecast details {margin-top: 0; padding-top: 4px; border-color: #cadaD3}
 .forecast summary {color: var(--forest); font-weight: 700}
 .forecast .link {padding: 6px}
+
+.stock {display:inline-flex; flex-wrap:wrap; gap:3px; background:#edf2ec; border-radius:12px; padding:4px}
+.stock button {border:0; border-radius:9px; color:#27544c; font-weight:600; font-size:13px; background:transparent; min-height:38px; padding:8px 12px; cursor:pointer}
+.stock button[aria-pressed=true] {color:white; background:#17594b}
+.reassign {background:#fff4d9; color:#69450a; padding:16px; border-left:4px solid #ae6812; border-radius:10px; margin:12px 0}
+.reassign p {margin:6px 0}
+.geoHost {height:clamp(300px,45vh,460px); width:100%; position:relative; isolation:isolate; border-radius:12px; margin:14px 0}
+.geoHost .geoPin {border:2px solid white; border-radius:50%; color:white; background:#245e53; box-shadow:0 2px 6px #203d3855; text-align:center; line-height:30px; font-weight:700}
+.geoHost .homePin {background:#9a431f; border-radius:9px}
+.geoHost .chosen {outline:3px solid #182e49}
+.geoHost .leaflet-control-attribution {white-space:normal}
+.geoHost.leaflet-container {background-color:#eaf0ea; background-image:linear-gradient(#21574e0c 1px,transparent 1px),linear-gradient(90deg,#21574e0c 1px,transparent 1px); background-size:28px 28px}
