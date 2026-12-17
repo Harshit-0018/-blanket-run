@@ -2,13 +2,28 @@
 
 **One pickup, one volunteer, one confirmed handoff.** A campus winter drive built by [Harshit Singh](https://github.com/Harshit-0018) for Winter Hacks 2026.
 
-[V3 field guide](docs/field-guide.md) · [Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
+[Open the AWS demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Verified AWS walkthrough](#verified-aws-walkthrough) · [Field guide](docs/field-guide.md) · [Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
+
+The hosted board requires a private drive code. To try all three roles without an account, [run the local demo](#run-locally).
 
 Two volunteers see the same stack of blankets at the library. Both tap **Claim pickup** before either screen refreshes. Who should leave for the library? Blanket Run lets the database decide in a single write, then keeps the collection desk informed until the blankets reach a shelter.
 
 ![Coordinator dashboard showing 70 blankets listed, 24 delivered and one open pickup at Library steps](docs/images/board.png)
 
 *Local demonstration with fictional records. Of the 70 blankets listed, 24 have been delivered. The desk can see that another 50 are still needed to cover the three requests.*
+
+## Verified AWS walkthrough
+
+On 17 December 2026, I tested a fictional delivery on the deployed board in Mumbai. Three browser sessions followed the same bundle from the library to Riverbend Shelter.
+
+| Step | What happened on AWS |
+| --- | --- |
+| List | The coordinator listed 12 blankets at Library steps. The board suggested Riverbend, and the listing survived a reload. |
+| Claim | Mira reserved the pickup. Dev’s board updated automatically to show Mira as the owner. Only Mira could confirm collection. |
+| Deliver | Mira confirmed pickup and entered the handover code. All three boards showed **Delivered**, including the coordinator board after a reload. |
+| Check impact | Riverbend received 12 of 30 blankets **(40%)**. The drive recorded one confirmed trip and 12 of 120 blankets **(10%)**, leaving 108 still needed. |
+
+A separate [claim race](#try-the-race) on AWS gave Dev **200 OK** and Mira **409 Conflict**. The race used its own test record and left the drive totals unchanged.
 
 ## When 48 blankets must cover 76 requests
 
@@ -72,7 +87,7 @@ Local records persist in `.drive`. Stop the server and rename that directory for
 
 ## Architecture
 
-**Deployment target · AWS Mumbai** (`ap-south-1`). The packaged handler and infrastructure template have been checked locally. Live AWS deployment and verification are pending.
+**Deployed in AWS Mumbai** (`ap-south-1`) with AWS SAM and CloudFormation. API Gateway sends both page and API requests to Lambda. DynamoDB stores the bundles and enforces pickup ownership.
 
 ![API Gateway routes requests to Lambda, which serves React, writes to DynamoDB under an IAM role and logs to CloudWatch](docs/images/architecture.svg)
 
@@ -117,6 +132,8 @@ A coordinator taps **List bundle**. The server saves it, but the confirmation ne
 A second desk can change demand while the first is reviewing it. The API checks the assigned total and uses a conditional insert for the next slot at that shelter. If two listings compete for the same slot, one must refresh. Listing surplus blankets requires explicit confirmation tied to the quantity, shelter and assigned total.
 
 ## Test evidence
+
+[Live AWS results](#verified-aws-walkthrough) · **13 automated checks passed locally**, plus a desktop and mobile browser walkthrough.
 
 | Local check | Result | Reproduce |
 | --- | --- | --- |
