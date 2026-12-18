@@ -167,19 +167,16 @@ Resources:
     Properties:
       DashboardName: !Sub '${AWS::StackName}-operations'
       DashboardBody: !Sub |
-        {"widgets":[
-          {"type":"metric","x":0,"y":0,"width":24,"height":7,"properties":{
-            "title":"Shared demo activity across all workspaces (excludes test races)",
-            "region":"${AWS::Region}","stat":"Sum","period":300,"metrics":[
-              ["BlanketRun","PickupsClaimed","DriveFunction","${Drive}"],
-              [".","ClaimConflicts",".","."],[".","MissedPickups",".","."],
-              [".","Reroutes",".","."],[".","Deliveries",".","."]]}},
-          {"type":"metric","x":0,"y":7,"width":12,"height":6,"properties":{
-            "title":"API latency (p95 ms)","region":"${AWS::Region}","stat":"p95","period":300,
-            "metrics":[["AWS/ApiGateway","Latency","ApiId","${Gateway}"]]}},
-          {"type":"metric","x":12,"y":7,"width":12,"height":6,"properties":{
-            "title":"Lambda errors and throttles","region":"${AWS::Region}","stat":"Sum","period":300,
-            "metrics":[["AWS/Lambda","Errors","FunctionName","${Drive}"],[".","Throttles",".","."]]}}
+        {"start":"-PT24H","periodOverride":"inherit","widgets":[
+          {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {"markdown": "### Blanket Run  ·  Mumbai dispatch\nSelected range across all demo drives · Counts are bundle events, not item quantities. Test races excluded. A dash means no reported sample."}},
+          {"type": "metric", "x": 0, "y": 2, "width": 6, "height": 4, "properties": {"title": "Completed handovers", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "singleValue", "metrics": [["BlanketRun", "Deliveries", "DriveFunction", "${Drive}", {"label": "Delivered", "color": "#129b79"}]], "setPeriodToTimeRange": true}},
+          {"type": "metric", "x": 6, "y": 2, "width": 6, "height": 4, "properties": {"title": "Trips redirected", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "singleValue", "metrics": [["BlanketRun", "Reroutes", "DriveFunction", "${Drive}", {"label": "Rerouted", "color": "#9767ce"}]], "setPeriodToTimeRange": true}},
+          {"type": "metric", "x": 12, "y": 2, "width": 6, "height": 4, "properties": {"title": "Expired holds reopened", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "singleValue", "metrics": [["BlanketRun", "MissedPickups", "DriveFunction", "${Drive}", {"label": "Reopened", "color": "#d97706"}]], "setPeriodToTimeRange": true}},
+          {"type": "metric", "x": 18, "y": 2, "width": 6, "height": 4, "properties": {"title": "Pickup reservations", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "singleValue", "metrics": [["BlanketRun", "PickupsClaimed", "DriveFunction", "${Drive}", {"label": "Reserved", "color": "#2484cf"}]], "setPeriodToTimeRange": true}},
+          {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {"title": "Dispatch events · selected range", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "bar", "metrics": [["BlanketRun", "PickupsClaimed", "DriveFunction", "${Drive}", {"label": "Reserved", "color": "#2484cf"}], ["BlanketRun", "ClaimConflicts", "DriveFunction", "${Drive}", {"label": "Conflicts", "color": "#b75350"}], ["BlanketRun", "Reroutes", "DriveFunction", "${Drive}", {"label": "Rerouted", "color": "#9767ce"}], ["BlanketRun", "Deliveries", "DriveFunction", "${Drive}", {"label": "Delivered", "color": "#129b79"}], ["BlanketRun", "MissedPickups", "DriveFunction", "${Drive}", {"label": "Reopened", "color": "#d97706"}]], "setPeriodToTimeRange": true}},
+          {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "HTTP API latency · p95 (ms)", "region": "${AWS::Region}", "stat": "p95", "period": 300, "view": "timeSeries", "metrics": [["AWS/ApiGateway", "Latency", "ApiId", "${Gateway}"]], "yAxis": {"left": {"min": 0}}}},
+          {"type": "metric", "x": 0, "y": 12, "width": 12, "height": 5, "properties": {"title": "Lambda invocations · includes scheduled checks", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries", "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${Drive}"]], "yAxis": {"left": {"min": 0}}}},
+          {"type": "metric", "x": 12, "y": 12, "width": 12, "height": 5, "properties": {"title": "Lambda errors and throttles", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries", "metrics": [["AWS/Lambda", "Errors", "FunctionName", "${Drive}"], [".", "Throttles", ".", "."]], "yAxis": {"left": {"min": 0}}}}
         ]}
 Outputs:
   MissedPickupTopicArn:

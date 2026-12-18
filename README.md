@@ -39,6 +39,21 @@ The geographic layer uses [Leaflet](https://leafletjs.com/) and [OpenStreetMap c
 
 ## Verified AWS walkthrough
 
+### 18 December 2026 · West Gate reroute
+
+A sample trip carried **18 blankets** to Riverbend, which had room for six. Cedar House could accept the whole load. Reassigning that trip avoided a projected surplus of 12 at Riverbend. Its remaining six requests stayed visible.
+
+| Live check | Observed result |
+| --- | --- |
+| Coordinator and Dev | Two passwordless tabs shared a drive. Dev acknowledged the new destination and confirmed the handover. |
+| Coverage after reload | 24 → 42 of 120 blankets, or **20% → 35%**. Jackets remained a separate inventory with eight listed. |
+| Synchronisation | The first run used automatic refresh. A second run received a WebSocket change signal on Dev’s tab after reconnecting. |
+| AWS monitoring | CloudWatch recorded two reroutes and one delivery across the runs. The missed pickup alarm later crossed its threshold. Email delivery was not configured. |
+
+These are deployed tests with fictional supplies. They demonstrate how allocations change, without measuring outcomes for actual shelters. [Rehearse the demo](DEMO.md).
+
+### 17 December 2026 · Earlier build
+
 On 17 December 2026, I tested a fictional delivery on the deployed board in Mumbai. Three browser sessions followed the same bundle from the library to Riverbend Shelter.
 
 | Step | What happened on AWS |
@@ -148,7 +163,7 @@ sequenceDiagram
 | Claimed → In transit | Same owner and unexpired hold |
 | In transit → Delivered | Same owner and matching handover code. The write removes the code. |
 
-Expiry needs no background job. Reads show an expired hold as available and the next successful claim replaces the previous owner and timestamp. The journey reflects the current assignment rather than a permanent audit log.
+Reads and writes enforce expiry immediately. Every five minutes EventBridge invokes Lambda to reopen overdue holds through the DueHolds index and report successful recoveries. Reads show an expired hold as available and the next successful claim replaces the previous owner and timestamp. The journey reflects the current assignment rather than a permanent audit log.
 
 ### What happens when the connection drops?
 
@@ -158,7 +173,7 @@ A second desk can change demand while the first is reviewing it. The API checks 
 
 ## Test evidence
 
-[Live AWS results](#verified-aws-walkthrough) · **35 automated checks passed locally**. The [GitHub Chromium run](https://github.com/Harshit-0018/-blanket-run/actions/runs/50113825760) passed the desktop and mobile walkthroughs.
+[Live AWS results](#verified-aws-walkthrough) · **35 automated checks passed locally**. The [GitHub Chromium run](https://github.com/Harshit-0018/-blanket-run/actions/runs/50222987304) passed the desktop and mobile walkthroughs.
 
 | Local check | Result | Reproduce |
 | --- | --- | --- |
@@ -171,7 +186,7 @@ A second desk can change demand while the first is reviewing it. The API checks 
 
 The concurrency tests submitted **2, 10 and 100** attempts against a fresh bundle in each run. They observed **1 winner** and **1, 9 and 99 conflicts**, respectively. These tests check correctness against Dynalite. They do not measure AWS throughput.
 
-For browser tests, install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Start the local server in one terminal and run the test in another. Run `python sample_test.py` for the two-profile judge walkthrough. It completes one fictional delivery, lists a planned load, then drops a saved listing’s network response and retries. The board must contain exactly three bundles.
+For browser tests, install Python Playwright with `python -m pip install playwright` and `python -m playwright install chromium`. Start the local server in one terminal and run the test in another. Run `python sample_test.py` for the two-profile judge walkthrough. The separate browser_test.py walkthrough completes one fictional delivery, lists a planned load, then drops a saved listing’s network response and retries. The board must contain exactly three bundles.
 
 For rerouting, run `TEST_REROUTE=desktop python browser_test.py` and `TEST_REROUTE=mobile python browser_test.py` on separate fresh local drives.
 

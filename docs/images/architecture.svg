@@ -1,35 +1,50 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 402" width="1060" height="402" role="img" aria-labelledby="title desc">
-<title id="title">Blanket Run deployment architecture</title>
-<desc id="desc">A browser sends HTTPS requests through API Gateway to a Lambda that serves the interface, processes guarded DynamoDB writes and logs to CloudWatch. IAM limits table access.</desc>
-<defs>
- <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path fill="#386858" d="M0 0L8 4 0 8Z"/></marker>
- <style>
- text{font-family:Arial,sans-serif;fill:#163f35;font-size:16px;text-anchor:middle}
- .title{font-weight:bold;font-size:21px}.cap{font-size:13px;letter-spacing:1.5px;font-weight:bold}.detail{fill:#44665d;font-size:15px}.white{fill:white}
- .line{fill:none;stroke:#386858;stroke-width:2;marker-end:url(#arrow)}
- </style>
-</defs>
-<rect width="1060" height="402" rx="22" fill="#f7f6ee"/>
-<rect x="245" y="22" width="792" height="358" rx="20" fill="#e4efe6" stroke="#b9d1c0"/>
-<text x="447" y="57" class="cap">AWS  /  MUMBAI  ·  AP-SOUTH-1</text>
-<text x="909" y="57" class="cap">SAM + CLOUDFORMATION</text>
-<rect x="22" y="92" width="184" height="134" rx="14" fill="white" stroke="#cfdbd0"/>
-<text x="114" y="128" class="title">Browser</text>
-<text x="114" y="162">React + TypeScript</text><text x="114" y="191" class="detail">Desk or volunteer</text>
-<path d="M206 159H267" class="line"/><text x="237" y="145" class="detail">HTTPS</text>
-<rect x="270" y="92" width="184" height="134" rx="14" fill="white"/>
-<text x="362" y="128" class="title">API Gateway</text><text x="362" y="162">HTTP API</text><text x="362" y="191" class="detail">Routes + throttling</text>
-<path d="M454 159H507" class="line"/>
-<rect x="510" y="92" width="218" height="134" rx="14" fill="#144d40"/>
-<text x="619" y="128" class="title white">AWS Lambda</text><text class="white" x="619" y="162">UI files + /api</text><text class="white" x="619" y="191">Role and state checks</text>
-<path d="M728 159H795" class="line"/>
-<rect x="798" y="92" width="213" height="134" rx="14" fill="#ffe3b8"/>
-<text x="904" y="128" class="title">DynamoDB</text><text x="904" y="162">Bundle records</text><text x="904" y="191" class="detail">Conditional updates</text>
-<path d="M619 226V250H472V275" class="line"/>
-<path d="M766 278V251H666V229" class="line" stroke-dasharray="5 4"/>
-<rect x="312" y="278" width="309" height="76" rx="12" fill="white"/>
-<text x="467" y="309" class="title">CloudWatch Logs</text><text x="467" y="333" class="detail">Seven-day retention</text>
-<rect x="651" y="278" width="344" height="76" rx="12" fill="white"/>
-<text x="823" y="309" class="title">IAM execution role</text><text x="823" y="333" class="detail">Scan · PutItem · UpdateItem on Bundles</text>
-<text x="128" y="288" class="cap">LOCAL EQUIVALENT</text><text x="128" y="318" class="detail">Node HTTP server</text><text x="128" y="340" class="detail">+ Dynalite</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 640" width="1240" height="640" role="img" aria-labelledby="title">
+<title id="title">Blanket Run in Mumbai. Browser tabs connect to Lambda through API Gateway. EventBridge schedules recovery. Lambda updates DynamoDB and reports metrics to CloudWatch.</title>
+<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto-start-reverse"><path d="M0 0L6 3L0 6Z" fill="#437569"/></marker></defs>
+<rect width="1240" height="640" rx="20" fill="#f1f7f4"/>
+<g font-family="DejaVu Sans,sans-serif">
+<text x="32" y="46" fill="#104b40" font-weight="700" font-size="29">Blanket Run   /   Dispatch and recovery</text>
+<text x="950" y="44" fill="#34685b" font-weight="700" font-size="15">AWS  ·  MUMBAI  /  AP-SOUTH-1</text>
+<rect x="32" y="235" width="248" height="118" fill="white" stroke="#bdd5c9" rx="15"/>
+<text x="49" y="269" fill="#113d33" font-weight="700" font-size="19">React board</text>
+<text x="49" y="302" fill="#395c52" font-weight="400" font-size="15">Coordinator and volunteer</text>
+<text x="49" y="326" fill="#395c52" font-weight="400" font-size="15">tabs share one drive</text>
+<rect x="342" y="132" width="248" height="118" fill="white" stroke="#bdd5c9" rx="15"/>
+<text x="359" y="166" fill="#113d33" font-weight="700" font-size="19">HTTP API</text>
+<text x="359" y="199" fill="#395c52" font-weight="400" font-size="15">API Gateway serves the UI</text>
+<text x="359" y="223" fill="#395c52" font-weight="400" font-size="15">and routes board requests</text>
+<rect x="342" y="338" width="248" height="118" fill="white" stroke="#bdd5c9" rx="15"/>
+<text x="359" y="372" fill="#113d33" font-weight="700" font-size="19">WebSocket API</text>
+<text x="359" y="405" fill="#395c52" font-weight="400" font-size="15">API Gateway sends a signal</text>
+<text x="359" y="429" fill="#395c52" font-weight="400" font-size="15">to refresh the board</text>
+<rect x="652" y="235" width="248" height="118" fill="#104b40" stroke="#bdd5c9" rx="15"/>
+<text x="669" y="269" fill="#ffffff" font-weight="700" font-size="19">AWS Lambda</text>
+<text x="669" y="302" fill="#d7f3e7" font-weight="400" font-size="15">Checks owner and code</text>
+<text x="669" y="326" fill="#d7f3e7" font-weight="400" font-size="15">before recording delivery</text>
+<rect x="652" y="78" width="248" height="118" fill="white" stroke="#bdd5c9" rx="15"/>
+<text x="669" y="112" fill="#113d33" font-weight="700" font-size="19">EventBridge</text>
+<text x="669" y="145" fill="#395c52" font-weight="400" font-size="15">Triggers a hold check</text>
+<text x="669" y="169" fill="#395c52" font-weight="400" font-size="15">every five minutes</text>
+<rect x="962" y="235" width="248" height="118" fill="white" stroke="#bdd5c9" rx="15"/>
+<text x="979" y="269" fill="#113d33" font-weight="700" font-size="19">DynamoDB</text>
+<text x="979" y="302" fill="#395c52" font-weight="400" font-size="15">Writes, DueHolds lookup</text>
+<text x="979" y="326" fill="#395c52" font-weight="400" font-size="15">and session expiry</text>
+<rect x="652" y="409" width="248" height="118" fill="white" stroke="#bdd5c9" rx="15"/>
+<text x="669" y="443" fill="#113d33" font-weight="700" font-size="19">CloudWatch</text>
+<text x="669" y="476" fill="#395c52" font-weight="400" font-size="15">Tracks events, errors</text>
+<text x="669" y="500" fill="#395c52" font-weight="400" font-size="15">and missed pickups</text>
+<rect x="962" y="409" width="248" height="118" fill="white" stroke="#bdd5c9" rx="15"/>
+<text x="979" y="443" fill="#113d33" font-weight="700" font-size="19">Amazon SNS</text>
+<text x="979" y="476" fill="#395c52" font-weight="400" font-size="15">Alarm topic with optional</text>
+<text x="979" y="500" fill="#395c52" font-weight="400" font-size="15">email subscription</text>
+<path fill="none" stroke="#437569" stroke-width="2.6" marker-end="url(#tip)" marker-start="url(#tip)" d="M280 270H310V191H342"/>
+<path fill="none" stroke="#437569" stroke-width="2.6" marker-end="url(#tip)" marker-start="url(#tip)" d="M280 318H310V397H342"/>
+<path fill="none" stroke="#437569" stroke-width="2.6" marker-end="url(#tip)" marker-start="url(#tip)" d="M590 191H621V270H652"/>
+<path fill="none" stroke="#437569" stroke-width="2.6" marker-end="url(#tip)" marker-start="url(#tip)" d="M590 397H621V318H652"/>
+<path fill="none" stroke="#437569" stroke-width="2.6" marker-end="url(#tip)" d="M776 196V235"/>
+<path fill="none" stroke="#437569" stroke-width="2.6" marker-end="url(#tip)" marker-start="url(#tip)" d="M900 294H962"/>
+<path fill="none" stroke="#437569" stroke-width="2.6" marker-end="url(#tip)" d="M776 353V409"/>
+<path fill="none" stroke="#437569" stroke-width="2.6" marker-end="url(#tip)" d="M900 468H962"/>
+<text x="34" y="567" fill="#95511d" font-weight="700" font-size="15">ON A MISSED PICKUP</text>
+<text x="34" y="600" fill="#31574f" font-weight="400" font-size="17">After 15 minutes the hold expires. The next scheduled check reopens any stale reservation that still matches its original claim.</text>
+</g></svg>

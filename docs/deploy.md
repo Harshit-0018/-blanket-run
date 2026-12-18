@@ -37,3 +37,7 @@ The stack provisions an API Gateway WebSocket stage and the Lambda permission to
 After the update, check for **Live updates** in two tabs. Reroute West Gate and verify the Dev prompt appears without refreshing. Switch one tab to Jackets and confirm its totals stay independent. Disconnect WebSockets to check **Auto refresh**. Reconnect and verify current assignments. Use fictional data only.
 
 Leave EscalationEmail empty to skip email. To enable it, enter an authorised operations address when deploying and confirm the SNS email. Test with a practice reservation left untouched for 15 minutes. Verify its board alert, then check the next scheduled sweep, CloudWatch MissedPickups metric and SNS delivery on transition into ALARM. The alarm aggregates the stack. Consecutive misses during one alarm do not send separate emails.
+
+## Dashboard-only update from the Phase 2 release
+
+Keep the original deployment package. Use a change set against the existing Mumbai stack with the Phase 3 package. Preserve the current EscalationEmail value. Expect only OperationsDashboard to change in place. Review any additional changes before execution. The dashboard opens on 24 hours and uses the selected time range for event totals. Choose a custom range around the rehearsal for older activity. A missing sample is not evidence of zero failures. The dashboard aggregates demo drives and does not count people served.
