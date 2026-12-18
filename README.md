@@ -4,30 +4,38 @@
 
 **One pickup, one volunteer, one confirmed handoff.** A campus winter drive built by [Harshit Singh](https://github.com/Harshit-0018) for Winter Hacks 2026.
 
-[Open the AWS demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Verified AWS walkthrough](#verified-aws-walkthrough) · [Field guide](docs/field-guide.md) · [Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
+Blanket Run helps campus volunteers collect winter supplies, prevent double pickups and redirect donations when a shelter fills up.
+
+**[Open the AWS demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Architecture](#architecture) · [Start the walkthrough](#where-should-dev-take-18-blankets) · [Explore every screen](#visual-tour) · [See the AWS dashboard](#operations-dashboard)**
+
+## AWS usage
+
+| What happens during a drive | How AWS handles it |
+| --- | --- |
+| Two volunteers claim the same pickup | DynamoDB checks availability as it saves the claim. Only one volunteer can reserve it. |
+| The coordinator changes a destination | API Gateway routes the request to Lambda. A WebSocket signal tells the volunteer’s screen to fetch the new route. |
+| A volunteer misses the 15-minute pickup window | EventBridge runs a Lambda check every five minutes to reopen overdue reservations. |
+| A coordinator needs to see what happened | CloudWatch counts reroutes, deliveries and reopened pickups. The missed-pickup alarm targets SNS. Email is optional. |
+
+## Architecture
+
+**Deployed in AWS Mumbai** (`ap-south-1`) with AWS SAM and CloudFormation. API Gateway sends both page and API requests to Lambda. DynamoDB stores the bundles and enforces pickup ownership.
+
+![API Gateway routes requests to Lambda, which serves React, writes to DynamoDB under an IAM role and logs to CloudWatch](docs/images/architecture.svg)
+
+[React board](main.tsx) · [Request handler](api.mjs) · [SAM template](template.yaml) · [Console packaging](console-build.mjs) · [Deployment guide](docs/deploy.md)
+
+**Verified in the deployed sample drive** · Dev delivered 18 blankets to Cedar House. Coverage rose from **24 to 42 of 120 requested blankets** (20% to 35%). [See the live test results](#verified-aws-walkthrough).
 
 ## Where should Dev take 18 blankets?
 
 Riverbend needs only **6** more. Cedar House can take all **18**. Can the coordinator change the destination before Dev arrives?
 
-**[Explore every screen](#visual-tour)  ·  [See the AWS dashboard](#operations-dashboard)  ·  [Follow the demo script](DEMO.md)**
+**Judges:** Choose **Coordinator** to open a sample drive. Select **Show West Gate**. There, 18 blankets are heading to a shelter with space for only six. Reroute the trip, open a second tab as **Dev**, acknowledge the new destination and complete the handoff. The board includes a quick walkthrough. Choose **Empty drive** to build a scenario from scratch.
 
 ![Password-free start screen with Sample drive, Empty drive and three roles](docs/tour/start.jpg)
 
-**Judges:** Choose **Coordinator** to open a sample drive. Select **Show West Gate**. There, 18 blankets are heading to a shelter with space for only six. Reroute the trip, open a second tab as **Dev**, acknowledge the new destination and complete the handoff. The board includes a quick walkthrough. Choose **Empty drive** to build a scenario from scratch.
-
 Every browser profile gets an isolated 24-hour workspace. Open the same site in another tab in that profile to share records with a different role. **Switch role → Start a new drive** creates a fresh workspace without erasing another tab's drive. Compare the short drive labels before testing. Use fictional data only. All roles are public within the workspace. If the hosted version lacks these controls, [run locally](#run-locally) or [update the stack](docs/deploy.md).
-
-Two volunteers see the same stack of blankets at the library. Both tap **Claim pickup** before either screen refreshes. Who should leave for the library? Blanket Run lets the database decide in a single write, then keeps the collection desk informed until the blankets reach a shelter.
-
-<details>
-<summary>Earlier coordinator board for comparison</summary>
-
-![Coordinator dashboard showing 70 blankets listed, 24 delivered and one open pickup at Library steps](docs/images/board.png)
-
-*Local demonstration with fictional records. The screenshot shows an earlier scenario. In the new sample, Riverbend has an incoming surplus, so unmet requests elsewhere remain visible.*
-
-</details>
 
 ## Visual tour
 
@@ -119,27 +127,6 @@ The app follows one drive. CloudWatch combines events from all demo drives. A de
 
 [Review the live checks](#verified-aws-walkthrough) · [See the architecture](#architecture) · [Back to the tour](#visual-tour)
 
-## Live dispatch and winter supplies
-
-- Open Coordinator and Dev in separate tabs of the same profile. **Live updates** indicates a connected WebSocket. Change West Gate’s destination and watch Dev’s acknowledgment prompt appear automatically.
-- Switch to **Jackets** for an independent inventory, requests, planner and coverage report. The sample begins with eight jackets at Student Centre. Each tab remembers its supply on reload. Selecting a supply returns to its board and clears unsaved planning previews.
-- Choose **Map → Geographic map** to explore four pickup sites and three shelters. Select a marker or route to filter assignments. These fictional coordinates around Delhi match the campus sketch at roughly 10 metres per diagram unit. Lines show direct distances. Custom pickups stay unlocated.
-- A missed hold reopens the pickup and flags it on the selected supply board until reclaimed. See [deployment](docs/deploy.md) for optional operations email.
-
-The geographic layer uses [Leaflet](https://leafletjs.com/) and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Street tiles are fetched only when opening the layer. The markers and campus diagram work without them. Follow the [tile policy](https://operations.osmfoundation.org/policies/tiles/) for deployments.
-
-## When plans change
-
-**Before pickup**, the assigned volunteer can select **Release reservation**. Another volunteer can claim the bundle immediately. A unique reservation ID prevents a delayed release or pickup confirmation from changing a later claim by the same person.
-
-**After pickup**, try this on a fresh local drive. The hosted walkthrough below predates these changes.
-
-1. List 12 blankets for Riverbend Shelter. Have Mira claim and collect them.
-2. As coordinator, open **Edit request for Riverbend Shelter**, change the total to 4 and save. Review the flagged trip on the board.
-3. Confirm the suggested move to Cedar House. The closest whole-bundle fit wins. If no shelter has room, the board keeps the current trip intact for review.
-4. Mira sees both destinations and selects **Acknowledge destination**. Check the acknowledgment at the desk and reveal the replacement code. Only the new code works for this route.
-5. Confirm delivery and check **Impact**. Cedar House receives 12 of 40. Riverbend still needs 4.
-
 ## Verified AWS walkthrough
 
 ### 18 December 2026 · West Gate reroute
@@ -155,6 +142,9 @@ A sample trip carried **18 blankets** to Riverbend, which had room for six. Ceda
 
 These are deployed tests with fictional supplies. They demonstrate how allocations change, without measuring outcomes for actual shelters. [Rehearse the demo](DEMO.md).
 
+<details>
+<summary>Earlier deployment results</summary>
+
 ### 17 December 2026 · Earlier build
 
 On 17 December 2026, I tested a fictional delivery on the deployed board in Mumbai. Three browser sessions followed the same bundle from the library to Riverbend Shelter.
@@ -167,6 +157,33 @@ On 17 December 2026, I tested a fictional delivery on the deployed board in Mumb
 | Check impact | Riverbend received 12 of 30 blankets **(40%)**. The drive recorded one confirmed trip and 12 of 120 blankets **(10%)**, leaving 108 still needed. |
 
 A separate [claim race](#try-the-race) on AWS gave Dev **200 OK** and Mira **409 Conflict**. The race used its own test record and left the drive totals unchanged.
+
+</details>
+
+## More ways to explore
+
+[Follow the demo script](DEMO.md) · [Field guide](docs/field-guide.md) · [Try the race](#try-the-race) · [Verified AWS walkthrough](#verified-aws-walkthrough)
+
+## Live dispatch and winter supplies
+
+- Open Coordinator and Dev in separate tabs of the same profile. **Live updates** indicates a connected WebSocket. Change West Gate’s destination and watch Dev’s acknowledgment prompt appear automatically.
+- Switch to **Jackets** for an independent inventory, requests, planner and coverage report. The sample begins with eight jackets at Student Centre. Each tab remembers its supply on reload. Selecting a supply returns to its board and clears unsaved planning previews.
+- Choose **Map → Geographic map** to explore four pickup sites and three shelters. Select a marker or route to filter assignments. These fictional coordinates around Delhi match the campus sketch at roughly 10 metres per diagram unit. Lines show direct distances. Custom pickups stay unlocated.
+- A missed hold reopens the pickup and flags it on the selected supply board until reclaimed. See [deployment](docs/deploy.md) for optional operations email.
+
+The geographic layer uses [Leaflet](https://leafletjs.com/) and [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Street tiles are fetched only when opening the layer. The markers and campus diagram work without them. Follow the [tile policy](https://operations.osmfoundation.org/policies/tiles/) for deployments.
+
+## When plans change
+
+**Before pickup**, the assigned volunteer can select **Release reservation**. Another volunteer can claim the bundle immediately. A unique reservation ID prevents a delayed release or pickup confirmation from changing a later claim by the same person.
+
+**After pickup**, try this on a fresh local drive. The earlier hosted walkthrough predates these changes.
+
+1. List 12 blankets for Riverbend Shelter. Have Mira claim and collect them.
+2. As coordinator, open **Edit request for Riverbend Shelter**, change the total to 4 and save. Review the flagged trip on the board.
+3. Confirm the suggested move to Cedar House. The closest whole-bundle fit wins. If no shelter has room, the board keeps the current trip intact for review.
+4. Mira sees both destinations and selects **Acknowledge destination**. Check the acknowledgment at the desk and reveal the replacement code. Only the new code works for this route.
+5. Confirm delivery and check **Impact**. Cedar House receives 12 of 40. Riverbend still needs 4.
 
 ## When 48 blankets must cover 76 requests
 
@@ -183,6 +200,8 @@ Both policies allocate 48 blankets. Priority dispatch covers all 38 requested by
 | [Impact](docs/field-guide.md#who-received-blankets) | Check confirmed coverage by shelter. A surplus at one location cannot conceal a shortfall elsewhere. |
 
 ## Try the race
+
+Two volunteers see the same stack of blankets at the library. Both tap **Claim pickup** before either screen refreshes. Who should leave for the library? Blanket Run lets the database decide in a single write, then keeps the collection desk informed until the blankets reach a shelter.
 
 From the coordinator board, expand **Can two volunteers claim one bundle?** and select **Run claim race**. The test leaves the drive totals unchanged.
 
@@ -205,36 +224,20 @@ One request launches two competing writes against an isolated record. Both use t
 - **Recover a missed pickup.** A volunteer has 15 minutes to collect. After that, the bundle automatically appears available again. Once collected, it stays with its owner.
 - **Count a delivery once.** The assigned volunteer enters a single-use code at handoff. The desk counts blankets from delivered records, so a repeated confirmation cannot inflate the total.
 
-## Run locally
+<details>
+<summary>Earlier coordinator board for comparison</summary>
 
-Use Node.js 24 and npm. The local server uses Dynalite and needs no AWS credentials.
+![Coordinator dashboard showing 70 blankets listed, 24 delivered and one open pickup at Library steps](docs/images/board.png)
 
-```bash
-git clone https://github.com/Harshit-0018/-blanket-run.git blanket-run
-cd blanket-run
-npm ci
-npm start
-```
+*Local demonstration with fictional records. The screenshot shows an earlier scenario. In the new sample, Riverbend has an incoming surplus, so unmet requests elsewhere remain visible.*
 
-Open [localhost:4173](http://127.0.0.1:4173). Select **Empty drive** and **Coordinator** first. Open two more tabs in the same browser profile for Mira and Dev.
+</details>
 
-| Tab | What to try |
-| --- | --- |
-| Coordinator | Create a bundle of 12 blankets at Library steps. Run the isolated race if you want to see both write results. |
-| Mira | Claim the newly listed bundle, then confirm pickup. |
-| Dev | Try to claim the same bundle before the five-second refresh, or see Mira listed as its owner afterward. |
+## Technical reference
 
-Return to the desk, refresh and open **Reveal handover code**. In this simulation the desk privately passes the code to the shelter. Use those seven digits in Mira’s tab. Verify the delivery in **Activity** and the delivered quantity in **Shelters**.
+[Test evidence](#test-evidence) · [Run locally](#run-locally) · [AWS deployment](docs/deploy.md)
 
-Local records persist in `.drive`. Stop the server and rename that directory for a fresh walkthrough. The selected role persists across refreshes in the current tab.
-
-## Architecture
-
-**Deployed in AWS Mumbai** (`ap-south-1`) with AWS SAM and CloudFormation. API Gateway sends both page and API requests to Lambda. DynamoDB stores the bundles and enforces pickup ownership.
-
-![API Gateway routes requests to Lambda, which serves React, writes to DynamoDB under an IAM role and logs to CloudWatch](docs/images/architecture.svg)
-
-[React board](main.tsx) · [Request handler](api.mjs) · [SAM template](template.yaml) · [Console packaging](console-build.mjs) · [Deployment guide](docs/deploy.md)
+### How one volunteer wins a claim
 
 The browser listens for workspace and supply-specific invalidations, reconciles every 20 seconds and falls back to five-second polling when disconnected, so two screens can legitimately show the same bundle as available. The API maps the public demo role to one of three personas and checks action permissions on the server. DynamoDB checks the claim condition **inside the update**, even if both screens are stale.
 
@@ -298,6 +301,29 @@ For rerouting, run `TEST_REROUTE=desktop python browser_test.py` and `TEST_REROU
 Listing IDs and retry checks use the original shelter and slot. Totals use the current destination. Older records default to their existing shelter. On AWS a DynamoDB transaction writes a listing or rerouted bundle together with a conditionally updated drive revision. Changing a request advances that revision too. A conflicting update forces a fresh review. This design favors a small drive where occasional retries are acceptable.
 
 Dynalite lacks transactions, so the single-process local server queues these writes. It cannot reproduce AWS crash atomicity. Update the existing stack with the new template before using the new controls on AWS. The Lambda role also needs table-scoped GetItem access.
+
+## Run locally
+
+Use Node.js 24 and npm. The local server uses Dynalite and needs no AWS credentials.
+
+```bash
+git clone https://github.com/Harshit-0018/-blanket-run.git blanket-run
+cd blanket-run
+npm ci
+npm start
+```
+
+Open [localhost:4173](http://127.0.0.1:4173). Select **Empty drive** and **Coordinator** first. Open two more tabs in the same browser profile for Mira and Dev.
+
+| Tab | What to try |
+| --- | --- |
+| Coordinator | Create a bundle of 12 blankets at Library steps. Run the isolated race if you want to see both write results. |
+| Mira | Claim the newly listed bundle, then confirm pickup. |
+| Dev | Try to claim the same bundle before the five-second refresh, or see Mira listed as its owner afterward. |
+
+Return to the desk, refresh and open **Reveal handover code**. In this simulation the desk privately passes the code to the shelter. Use those seven digits in Mira’s tab. Verify the delivery in **Activity** and the delivered quantity in **Shelters**.
+
+Local records persist in `.drive`. Stop the server and rename that directory for a fresh walkthrough. The selected role persists across refreshes in the current tab.
 
 ## Scope and trade-offs
 
