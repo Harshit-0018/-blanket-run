@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 390" width="960" height="390"><rect width="960" height="390" rx="16" fill="#102b30"/><g font-family="Arial,sans-serif" fill="white">
+<text x="26" y="42" font-size="25" fill="white">Blanket Run   /   Mumbai dispatch</text>
+<text x="671" y="40" font-size="18" fill="#b4ddd6">18 Dec 2026   ·   24-hour view</text>
+<rect x="24" y="66" width="218" height="105" rx="9" fill="#204047"/>
+<text x="37" y="96" font-size="17" fill="white">Completed handovers</text>
+<text x="37" y="149" font-size="40" fill="#57dfb6">1</text>
+<text x="26" y="220" font-size="17" fill="white">Delivered</text>
+<rect x="180" y="200" width="220" height="23" rx="4" fill="#57dfb6"/>
+<text x="415" y="218" font-size="17" fill="white">1</text>
+<rect x="255" y="66" width="218" height="105" rx="9" fill="#204047"/>
+<text x="268" y="96" font-size="17" fill="white">Trips redirected</text>
+<text x="268" y="149" font-size="40" fill="#c3a7ff">2</text>
+<text x="26" y="264" font-size="17" fill="white">Rerouted</text>
+<rect x="180" y="244" width="440" height="23" rx="4" fill="#c3a7ff"/>
+<text x="635" y="262" font-size="17" fill="white">2</text>
+<rect x="486" y="66" width="218" height="105" rx="9" fill="#204047"/>
+<text x="499" y="96" font-size="17" fill="white">Expired holds reopened</text>
+<text x="499" y="149" font-size="40" fill="#ffba60">3</text>
+<text x="26" y="308" font-size="17" fill="white">Reopened</text>
+<rect x="180" y="288" width="660" height="23" rx="4" fill="#ffba60"/>
+<text x="855" y="306" font-size="17" fill="white">3</text>
+<rect x="717" y="66" width="218" height="105" rx="9" fill="#204047"/>
+<text x="730" y="96" font-size="17" fill="white">Pickup reservations</text>
+<text x="730" y="149" font-size="40" fill="#9fd7ff">—</text>
+<text x="26" y="361" font-size="17" fill="#b4ddd6">Bundle events across demo drives   ·   Test races excluded   ·   A dash means no sample was reported.</text>
+</g></svg>

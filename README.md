@@ -6,15 +6,118 @@
 
 [Open the AWS demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Verified AWS walkthrough](#verified-aws-walkthrough) · [Field guide](docs/field-guide.md) · [Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
 
+## Where should Dev take 18 blankets?
+
+Riverbend needs only **6** more. Cedar House can take all **18**. Can the coordinator change the destination before Dev arrives?
+
+**[Explore every screen](#visual-tour)  ·  [See the AWS dashboard](#operations-dashboard)  ·  [Follow the demo script](DEMO.md)**
+
+![Password-free start screen with Sample drive, Empty drive and three roles](docs/tour/start.jpg)
+
 **Judges:** Choose **Coordinator** to open a sample drive. Select **Show West Gate**. There, 18 blankets are heading to a shelter with space for only six. Reroute the trip, open a second tab as **Dev**, acknowledge the new destination and complete the handoff. The board includes a quick walkthrough. Choose **Empty drive** to build a scenario from scratch.
 
 Every browser profile gets an isolated 24-hour workspace. Open the same site in another tab in that profile to share records with a different role. **Switch role → Start a new drive** creates a fresh workspace without erasing another tab's drive. Compare the short drive labels before testing. Use fictional data only. All roles are public within the workspace. If the hosted version lacks these controls, [run locally](#run-locally) or [update the stack](docs/deploy.md).
 
 Two volunteers see the same stack of blankets at the library. Both tap **Claim pickup** before either screen refreshes. Who should leave for the library? Blanket Run lets the database decide in a single write, then keeps the collection desk informed until the blankets reach a shelter.
 
+<details>
+<summary>Earlier coordinator board for comparison</summary>
+
 ![Coordinator dashboard showing 70 blankets listed, 24 delivered and one open pickup at Library steps](docs/images/board.png)
 
 *Local demonstration with fictional records. The screenshot shows an earlier scenario. In the new sample, Riverbend has an incoming surplus, so unmet requests elsewhere remain visible.*
+
+</details>
+
+## Visual tour
+
+These screenshots come from the app running locally with fictional data. Select any image to see it at full size.
+
+[Board](#board) · [Volunteer dashboards](#volunteer-dashboards) · [Plan and map](#plan-and-map) · [Handover](#handover) · [Impact](#impact) · [Activity and shelters](#activity-and-shelters) · [Cold wave](#cold-wave)
+
+### Board
+
+The coordinator sees **70 blankets listed**. Only **24 have arrived**. The 18 on Dev’s van count as in transit until the shelter confirms receipt.
+
+![Coordinator dashboard with pickup status, bundle filters and shelter needs](docs/tour/board.jpg)
+
+<details>
+<summary><strong>Adding donations and tracking jackets</strong> · Two more board views</summary>
+
+Choose **New bundle** to record the pickup point, quantity and destination. The form suggests a shelter based on unmet demand.
+
+![New bundle form with North Street Haven suggested](docs/tour/listing.jpg)
+
+Switch to **Jackets** to see eight jackets at Student Centre. Blanket totals stay separate.
+
+![Coordinator board showing jacket inventory](docs/tour/jackets.jpg)
+
+</details>
+
+### Volunteer dashboards
+
+| Mira · Reserve and collect | Dev · Deliver a load | A reserved pickup |
+| --- | --- | --- |
+| ![Mira’s mobile pickup board](docs/tour/mira.jpg) | ![Dev’s mobile pickup board](docs/tour/dev.jpg) | ![Student Centre pickup with a countdown and release option](docs/tour/reserved.jpg) |
+| Find a bundle to collect. | Check where the van should go. | Confirm pickup before time runs out or release it for another volunteer. |
+
+### Plan and map
+
+The board shows what is happening now. **Plan** helps the coordinator decide what should leave next. Preview a dispatch order and check which shelters would still need supplies.
+
+![Dispatch priorities, routes and projected shortages](docs/tour/plan.jpg)
+
+| Campus map | Geographic map |
+| --- | --- |
+| ![Campus sketch with pickups and shelter assignments](docs/tour/campus.jpg) | ![Geographic view with seven locations and direct connections](docs/tour/geographic.jpg) |
+| Follow one bundle from pickup to shelter. | Select a marker to filter assignments. The lines show direct distances, not driving directions. |
+
+### Handover
+
+**1. Coordinator** — Open West Gate and redirect the whole load to Cedar House. Sending 18 to Riverbend would leave 12 extra there.
+
+![West Gate warning and option to reroute to Cedar House](docs/tour/reroute.jpg)
+
+| 2. Dev checks the new destination | 3. Dev confirms delivery |
+| --- | --- |
+| ![Dev sees Riverbend change to Cedar House](docs/tour/ack.jpg) | ![Blank handover code field after acknowledgment](docs/tour/code.jpg) |
+| Acknowledge Cedar House in the second tab. | Get the handover code from the coordinator, enter it and choose **Mark delivered**. |
+
+### Impact
+
+The drive requested 120 blankets. Dev’s delivery brings the total from **24 to 42**, raising coverage from **20% to 35%**. Riverbend still needs six. Keeping that request visible lets the next volunteer help.
+
+![Coverage after delivery with shelter breakdown and supplies still outstanding](docs/tour/impact.jpg)
+
+### Activity and shelters
+
+| Activity | Shelters |
+| --- | --- |
+| ![Timeline of changes to the drive](docs/tour/activity.jpg) | ![Shelter requests and delivery progress](docs/tour/shelters.jpg) |
+| Check who changed the route and when the handover happened. | Compare each shelter’s request with what has arrived and what is on the way. |
+
+### Cold wave
+
+What if shelters need 76 blankets and only 48 are available? Try adding a donation in the simulation, then [compare the two allocation methods](#when-48-blankets-must-cover-76-requests).
+
+![Cold wave exercise after adding a donation](docs/tour/drill.jpg)
+
+## Operations dashboard
+
+The app follows one drive. CloudWatch combines events from all demo drives. A delivery counts once even if the van carries 18 blankets.
+
+![CloudWatch snapshot showing one handover, two reroutes, three expired holds reopened and no reservation sample](docs/tour/operations.svg)
+
+*Redrawn from the deployed CloudWatch dashboard for the 24 hours ending around 12:55 pm IST on 18 December 2026. Account details are omitted. The counts capture multiple sessions.*
+
+| What to check | What it tells us |
+| --- | --- |
+| Expired holds reopened | A volunteer missed the collection window. The bundle became available again. |
+| Pickup reservations | A dash means no sample was reported. The separate two-volunteer race is excluded. |
+| HTTP API latency (p95) | About 95 out of 100 requests finished within the time shown for that interval. |
+| Lambda invocations, errors and throttles | Scheduled checks also run when nobody is browsing. The error and throttle graphs help investigate failed or delayed requests. |
+
+[Review the live checks](#verified-aws-walkthrough) · [See the architecture](#architecture) · [Back to the tour](#visual-tour)
 
 ## Live dispatch and winter supplies
 
