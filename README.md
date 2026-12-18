@@ -6,7 +6,7 @@
 
 [Open the AWS demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Verified AWS walkthrough](#verified-aws-walkthrough) · [Field guide](docs/field-guide.md) · [Run locally](#run-locally) · [Try the race](#try-the-race) · [Architecture](#architecture) · [Test evidence](#test-evidence) · [AWS deployment](docs/deploy.md)
 
-**Judges:** Choose **Coordinator** to open a sample drive. At West Gate, 18 blankets are heading to a shelter with space for only six. Reroute the trip, open a second tab as **Dev**, acknowledge the new destination and complete the handoff. The board includes a quick walkthrough. Choose **Empty drive** to build a scenario from scratch.
+**Judges:** Choose **Coordinator** to open a sample drive. Select **Show West Gate**. There, 18 blankets are heading to a shelter with space for only six. Reroute the trip, open a second tab as **Dev**, acknowledge the new destination and complete the handoff. The board includes a quick walkthrough. Choose **Empty drive** to build a scenario from scratch.
 
 Every browser profile gets an isolated 24-hour workspace. Open the same site in another tab in that profile to share records with a different role. **Switch role → Start a new drive** creates a fresh workspace without erasing another tab's drive. Compare the short drive labels before testing. Use fictional data only. All roles are public within the workspace. If the hosted version lacks these controls, [run locally](#run-locally) or [update the stack](docs/deploy.md).
 

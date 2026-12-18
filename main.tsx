@@ -72,10 +72,11 @@ function wholeFits(needs: number[], qty: number) {
     .filter((x) => x.n >= qty)
     .sort((a, b) => a.n - b.n || a.i - b.i);
 }
-function BoardLoading() {
+function BoardLoading({role}:{role:string}) {
   return (
     <section className="loadingBoard" role="status">
       <strong>Opening your drive…</strong>
+      <p>{demoRoles.find(r=>r.id===role)?.name} · Checking current assignments</p>
       <div aria-hidden="true">{Array.from({length: 8}, (_, i) => <i key={i} />)}</div>
     </section>
   );
@@ -84,7 +85,7 @@ function BoardLoading() {
 const demoRoles = [
   { id: "desk", name: "Coordinator", hint: "List bundles and manage shelters", icon: LayoutDashboard },
   { id: "mira", name: "Mira", hint: "Volunteer · Claim and deliver", icon: Truck },
-  { id: "dev", name: "Dev", hint: "Volunteer · Try a competing claim", icon: UserRound },
+  { id: "dev", name: "Dev", hint: "Volunteer · Confirm route changes", icon: UserRound },
 ];
 
 function App() {
@@ -103,6 +104,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
   const onNotice=useRef<()=>void>(()=>{});
   const notice=useRef(()=>onNotice.current());
 
+  const [joining, setJoining] = useState("");
   const [drive, setDrive] = useState(currentDrive);
   const [mode, setMode] = useState<Mode>("sample");
   const [fresh, setFresh] = useState(false);
@@ -111,16 +113,18 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
     setFresh(true);
   }
   async function join(id: string) {
+    setJoining(id);
     B(true);
     M("");
     try {
       sessionStorage.supply=resource;
       const joined = await enterDrive(mode, fresh);
       setDrive(joined);
+      setMode(joined.mode);
       setFresh(false);
       await sync(undefined, false, id, joined.workspace);
     } catch (e) {
-      M(e instanceof Error ? e.message : "Please retry.");
+      M("Couldn’t open the drive. Check your connection and try again.");
       B(false);
     }
   }
@@ -423,6 +427,12 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
   const excess = Number(qty) > needs[destination];
   const consent = [destination, qty, assigned, targets[destination]].join("/");
   const [prefill, setPrefill] = useState("");
+  function newListing() {
+    setPrefill("");
+    setManual(false);
+    setQty("");
+    beginListing();
+  }
   const special = ["Plan", "Map", "Impact", "Cold wave"].includes(page);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -457,6 +467,30 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
   function ref(b: Bundle) {
     return "BR-" + b.id.slice(0, 6).toUpperCase();
   }
+  // Match the seeded trip even if a coordinator adds another West Gate pickup.
+  const trip = drive?.mode==="sample" && resource==="blankets"
+    ? items.find(b=>b.pickup==="West Gate" && b.qty===18 && b.volunteer==="Dev" && b.collected)
+    : undefined;
+  const tutorial = actor!=="Mira" && page==="Board";
+  const arrived = trip?.state==="Delivered";
+  const waiting = trip?.routeId && !trip.acknowledged;
+  const review = trip && sum(items.filter(b=>b.shelter===trip.shelter))>targets[trip.shelter];
+  function showTrip() {
+    if (!trip) return;
+    if (arrived) {
+      setPage("Impact");
+      window.scrollTo(0,0);
+      return;
+    }
+    T("All");
+    setQuery("");
+    highlightId(trip.id);
+    requestAnimationFrame(()=>{
+      const card=document.getElementById("trip-"+trip.id);
+      card?.focus({preventScroll:true});
+      card?.scrollIntoView({block:"start"});
+    });
+  }
   const total = sum(items);
   const remaining = needs.reduce((a, b) => a + b, 0);
   const message = msg && (
@@ -467,7 +501,9 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
       }
     >
       {msg.startsWith("Board updated.") ? <CheckCircle2 /> : <AlertCircle />}
-      {msg}
+      <div>{msg}
+        {!actor && joining && <button className="link" onClick={()=>join(joining)}>Try again</button>}
+      </div>
       <button
         type="button"
         className="icon"
@@ -646,7 +682,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
         </div>
       </header>
       <main id="content" tabIndex={-1} className="wrap">
-        {!actor && busy ? <BoardLoading /> : !actor ? (
+        {!actor && busy ? <BoardLoading role={joining || role} /> : !actor ? (
           <div className="welcome">
             <section className="intro">
               <label>WINTER RELIEF · 2026</label>
@@ -656,8 +692,8 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                 Deliver hope.
               </h1>
               <p>
-                Connect campus pickups with shelters and follow every blanket
-                from donation to delivery.
+                Coordinate campus pickups and track blankets and jackets
+                from donation to shelter handover.
               </p>
               <Hills />
             </section>
@@ -675,7 +711,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                     <button aria-pressed={mode === "sample"} onClick={() => chooseMode("sample")}>Sample drive</button>
                     <button aria-pressed={mode === "empty"} onClick={() => chooseMode("empty")}>Empty drive</button>
                   </div>
-                  <p>{mode === "sample" ? "Try four fictional pickups, including a delivery that needs rerouting." : "Start as Coordinator to list your first pickup."}</p>
+                  <p>{mode === "sample" ? "Start as Coordinator. Help Dev redirect 18 blankets before they reach a shelter with room for only six." : "Start as Coordinator to list your first pickup."}</p>
                   {drive && <button className="link" onClick={() => setFresh(false)}>Back to current drive</button>}
                 </>
               )}
@@ -685,7 +721,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                   <button key={id} type="button" disabled={busy}
                     aria-label={name} onClick={() => join(id)}>
                     <Icon aria-hidden="true" />
-                    <div><strong>{name}</strong><small>{hint}</small></div>
+                    <div><strong>{name}</strong><small>{id==="dev" && !drive && mode==="sample" ? "Volunteer · Deliver the West Gate load" : hint}</small></div>
                     <ArrowRight aria-hidden="true" />
                   </button>
                 ))}
@@ -701,7 +737,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                 {["Blankets","Jackets"].map(name=><button key={name} disabled={busy||open}
                   aria-pressed={title===name} onClick={()=>change(name.toLowerCase())}>{name}</button>)}
               </div>
-              <small>{offline?"Offline":live?"Live updates":"Auto refresh"} · Fictional data · Ends {fmt((drive?.expiresAt ?? 0) * 1000)} IST</small>
+              <small className="sessionMeta"><span className={offline?"down":live?"connected":"polling"}>{offline?"Offline":live?"Live updates":"Auto refresh"}</span> Fictional data · Ends {fmt((drive?.expiresAt ?? 0) * 1000)} IST</small>
             </div>
             {page==="Board" && items.some(b=>b.state==="Ready" && b.expired) &&
               <section className="reassign" role="status">
@@ -710,20 +746,26 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                   <p key={b.id}>{b.pickup} · {b.qty} {resource} · {b.previous} missed the pickup window.</p>)}
                 <button className="link" onClick={()=>{T("Ready");setQuery("");document.querySelector(".metrics")?.scrollIntoView();}}>Show ready pickups</button>
               </section>}
-            {resource==="blankets" && page === "Board" && drive?.mode === "sample" && (
-              <details className="tour">
-                <summary><HandHeart /> Quick walkthrough · Sample drive <ChevronDown /></summary>
-                <ol>
-                  <li>As Coordinator, find West Gate. Riverbend has room for only six of the 18 blankets. Confirm the suggested reroute.</li>
-                  <li>Open this page in another tab and choose Dev. Acknowledge the new destination.</li>
-                  <li>Reveal the new handover code in the coordinator tab. Enter it as Dev, then check Impact.</li>
-                </ol>
-                <p>For a pickup race, open Mira and Dev in two tabs and claim Library steps. To replay, choose Switch role, then Start a new drive.</p>
-              </details>
+            {tutorial && trip && (
+              <section className="nextTrip" aria-label="Sample walkthrough">
+                {arrived ? <CheckCircle2/> : <Truck/>}
+                <div aria-live="polite">
+                  <strong>{arrived ? "West Gate delivered" : waiting ? "Confirm the new destination" :
+                    review ? "West Gate needs a route check" : "Complete the West Gate handover"}</strong>
+                  <p>{arrived ? "See how the 18 blankets changed shelter coverage." :
+                    waiting ? admin ? "Open this site in a second tab as Dev and acknowledge "+homes[trip.shelter]+"."
+                      : "Acknowledge "+homes[trip.shelter]+" before entering the code." :
+                    review ? admin ? "Review the suggested destination for Dev’s 18 blankets."
+                      : "Ask the coordinator to review the destination before delivery." :
+                    admin ? "Reveal the code below. Enter it as Dev in a second tab." :
+                      "Get the seven-digit code from the coordinator to confirm delivery."}</p>
+                </div>
+                <button onClick={showTrip}>{arrived?"View coverage":"Show West Gate"} <ArrowRight/></button>
+              </section>
             )}
             {special ? (
               <>
-                {offline && <p role="status" className="network">Connection interrupted. Showing the last synced drive.</p>}
+                {offline && <p role="status" className="network">Connection interrupted. Showing saved data. <button className="link" disabled={busy} onClick={()=>sync()}>Retry connection</button></p>}
                 {!open && message}
                 <Operations resource={resource}
                   key={page}
@@ -793,7 +835,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                 </div>
                 <div className={offline ? "sync offline" : "sync"}>
                   <Clock />
-                  {offline ? "Connection interrupted · " : ""}Last synced{" "}
+                  {offline ? "Offline · " : ""}Last synced{" "}
                   {new Date(time).toLocaleTimeString("en-IN", {
                     timeZone: "Asia/Kolkata",
                   })}{" "}
@@ -878,13 +920,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                         <div className="bundleTitle"><h2>Bundles</h2><small>{visible.length} of {items.length}</small></div>
                         {admin && (
                           <button
-                            onClick={() => {
-                              setPrefill("");
-                              setManual(false);
-                              setQty("");
-                              M("");
-                              beginListing();
-                            }}
+                            onClick={newListing}
                           >
                             <Plus />
                             New bundle
@@ -926,6 +962,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                               : "No bundles yet"}
                           </h3>
                           {items.length ? (
+                            <><p>{tab==="Mine" && !query.trim() ? "Claim a ready pickup to see it here." : "Try a different search or show all pickups."}</p>
                             <button
                               className="soft"
                               onClick={() => {
@@ -934,11 +971,12 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                               }}
                             >
                               Clear filters
-                            </button>
+                            </button></>
                           ) : admin ? (
-                            "Use New bundle to list the first pickup."
+                            <><p>List a collection point and the number of {resource} ready for pickup.</p>
+                              <button onClick={newListing}><Plus/> List first pickup</button></>
                           ) : (
-                            "New pickups appear automatically."
+                            <p>When the coordinator lists {resource}, pickups will appear here automatically.</p>
                           )}
                         </div>
                       )}
@@ -977,6 +1015,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                                   : null;
                         return (
                           <section
+                            id={"trip-"+b.id} tabIndex={-1} aria-label={b.pickup+" pickup"}
                             className={
                               b.id === highlight ? "card recent" : "card"
                             }
