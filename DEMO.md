@@ -4,7 +4,9 @@ A campus volunteer leaves West Gate with 18 blankets. The shelter on the label o
 
 In a fictional drive running on AWS in Mumbai, that handover took confirmed coverage from 24 to 42 of 120 blankets. DynamoDB conditional writes prevent double claims. In local races against Dynalite with 2, 10 and 100 competing requests, exactly one succeeded in each run. EventBridge schedules missed pickup recovery, and CloudWatch shows when that recovery happens.
 
-Built by Harshit Singh. ChatGPT with Codex assisted with planning, implementation, tests and documentation. See the README for dependency credits.
+**Solo developer** · Harshit Singh, NIT Calicut  
+**AI coding tools** · ChatGPT and Codex  
+[Dependency credits](README.md#credits)
 
 [Open the demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Source](https://github.com/Harshit-0018/-blanket-run) · [Winter Hacks](https://www.wemakedevs.org/aws/winter)
 
