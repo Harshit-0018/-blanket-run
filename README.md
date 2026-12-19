@@ -25,7 +25,16 @@ Blanket Run helps campus volunteers collect winter supplies, prevent double pick
 
 [React board](main.tsx) · [Request handler](api.mjs) · [SAM template](template.yaml) · [Console packaging](console-build.mjs) · [Deployment guide](docs/deploy.md)
 
-**Verified in the deployed sample drive** · Dev delivered 18 blankets to Cedar House. Coverage rose from **24 to 42 of 120 requested blankets** (20% to 35%). [See the live test results](#verified-aws-walkthrough).
+## How rerouting prevented a surplus of 12 blankets
+
+Riverbend had received 24 of the 30 blankets it requested. Cedar House could take all 18 on Dev’s van. Both routes deliver the same quantity. The difference is how many blankets meet an outstanding request.
+
+| West Gate destination | Blankets from this trip that meet demand | Surplus | Drive coverage after delivery |
+| --- | ---: | ---: | ---: |
+| Riverbend · calculated alternative | 6 | 12 | 30 of 120 (25%) |
+| Cedar House · verified in the AWS demo | 18 | 0 | 42 of 120 (35%) |
+
+**The reroute adds 10 percentage points of coverage** compared with staying on the original route. The sample started at 20% before either delivery. The [coverage calculation](relief.ts) caps each shelter’s contribution at its request. [See the live test results](#verified-aws-walkthrough).
 
 ## Where should Dev take 18 blankets?
 
