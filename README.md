@@ -165,6 +165,8 @@ The app follows one drive. CloudWatch combines events from all demo drives. A de
 
 ## Verified AWS walkthrough
 
+[Follow the two-window demo](DEMO.md) to see how the coordinator and volunteer share a drive.
+
 ### 19 December 2026 · Mumbai deployment
 
 **Two volunteers, one pickup.** In the deployed claim test, Mira reserved the pickup (200, 60 ms). Dev received a conflict (409, 141 ms). DynamoDB returned Mira as the holder on the rejected write. The winning update consumed one write capacity unit. These timings include the database client round trip.
@@ -173,10 +175,12 @@ The app follows one drive. CloudWatch combines events from all demo drives. A de
 | --- | --- |
 | CloudWatch · 24 hours ending around 11:20 am IST | Across demo drives, **3 handovers, 4 reroutes and 7 expired holds reopened**. These count bundle events. Pickup reservations had no reported sample. The isolated race is excluded. |
 | X-Ray · one hour ending around 11:17 am IST | 21 traces retrieved with a mean response time of 0.13 seconds. This is a small rehearsal sample. |
-| CloudWatch alarms | All four alarms showed OK with actions enabled for missed pickups, Lambda errors, HTTP 5xx and queue backlog. |
-| Recovery and alerts | The encrypted SQS queue showed 0 available and 0 in flight. Its dashboard widget had no sample. The SNS email subscription was confirmed. |
+| CloudWatch alarms | At 11:20 am IST, all four alarms showed OK with actions enabled for missed pickups, Lambda errors, HTTP 5xx and queue backlog. |
+| Missed pickup → email | At 11:27:58 am IST, one missed pickup in a five-minute period moved the alarm from OK to ALARM. The SNS email arrived at 11:28 am. The other three alarms were still OK at 11:37 am. |
+| Volunteer reservation | After a normal pickup claim, CloudWatch recorded **PickupsClaimed = 1** for 11:30–11:35 am IST (Sum). This was after the dashboard snapshot above. |
+| Lambda → SQS configuration | Lambda showed a five-minute event age limit, two retries and the encrypted recovery queue as its asynchronous failure destination. The queue showed zero available and zero in flight when checked. |
 
-The queue and subscription checks establish configuration. End-to-end failure capture and delivery of an alarm email remain unverified. [Repeat the checks](docs/deploy.md).
+**Test scope.** The missed-pickup email reached the subscribed inbox. We skipped deliberately failing a Lambda invocation, so delivery of failed events to SQS remains untested. [Repeat the checks](docs/deploy.md).
 
 ### 18 December 2026 · West Gate reroute
 
