@@ -6,7 +6,7 @@
 
 Blanket Run helps campus volunteers collect winter supplies, prevent double pickups and redirect donations when a shelter fills up.
 
-**[Open the AWS demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Architecture](#architecture) · [Start the walkthrough](#where-should-dev-take-18-blankets) · [Explore every screen](#visual-tour) · [See the AWS dashboard](#operations-dashboard)**
+**[Open the AWS demo](https://mwih2uqy0d.execute-api.ap-south-1.amazonaws.com/) · [Architecture](#architecture) · [Start the walkthrough](#where-should-dev-take-18-blankets) · [Explore every screen](#visual-tour) · [AWS results](#verified-aws-walkthrough) · [See the AWS dashboard](#operations-dashboard)**
 
 ## AWS usage
 
@@ -164,6 +164,19 @@ The app follows one drive. CloudWatch combines events from all demo drives. A de
 [Review the live checks](#verified-aws-walkthrough) · [See the architecture](#architecture) · [Back to the tour](#visual-tour)
 
 ## Verified AWS walkthrough
+
+### 19 December 2026 · Mumbai deployment
+
+**Two volunteers, one pickup.** In the deployed claim test, Mira reserved the pickup (200, 60 ms). Dev received a conflict (409, 141 ms). DynamoDB returned Mira as the holder on the rejected write. The winning update consumed one write capacity unit. These timings include the database client round trip.
+
+| AWS console observation | What the demo showed |
+| --- | --- |
+| CloudWatch · 24 hours ending around 11:20 am IST | Across demo drives, **3 handovers, 4 reroutes and 7 expired holds reopened**. These count bundle events. Pickup reservations had no reported sample. The isolated race is excluded. |
+| X-Ray · one hour ending around 11:17 am IST | 21 traces retrieved with a mean response time of 0.13 seconds. This is a small rehearsal sample. |
+| CloudWatch alarms | All four alarms showed OK with actions enabled for missed pickups, Lambda errors, HTTP 5xx and queue backlog. |
+| Recovery and alerts | The encrypted SQS queue showed 0 available and 0 in flight. Its dashboard widget had no sample. The SNS email subscription was confirmed. |
+
+The queue and subscription checks establish configuration. End-to-end failure capture and delivery of an alarm email remain unverified. [Repeat the checks](docs/deploy.md).
 
 ### 18 December 2026 · West Gate reroute
 
