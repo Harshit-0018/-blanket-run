@@ -17,6 +17,8 @@ Blanket Run helps campus volunteers collect winter supplies, prevent double pick
 | A volunteer misses the 15-minute pickup window | EventBridge runs a Lambda check every five minutes to reopen overdue reservations. |
 | A coordinator needs to see what happened | CloudWatch counts reroutes, deliveries and reopened pickups. The missed-pickup alarm targets SNS. Email is optional. |
 
+**Try it in the browser** — Choose **Sample drive → Coordinator → Can two volunteers claim one bundle? → Run claim race**. One claim succeeds and one is rejected. In the updated AWS build, the result names the holder only when DynamoDB returns a matching record for that trial. It also shows the region and write capacity consumed by the winning update. The local simulation reports no AWS usage.
+
 ## Architecture
 
 **Deployed in AWS Mumbai** (`ap-south-1`) with AWS SAM and CloudFormation. API Gateway sends both page and API requests to Lambda. DynamoDB stores the bundles and enforces pickup ownership.
@@ -119,6 +121,12 @@ What if shelters need 76 blankets and only 48 are available? Try adding a donati
 
 ![Cold wave exercise after adding a donation](docs/tour/drill.jpg)
 
+## Reading the drive board
+
+**Unassigned** means a shelter still needs a bundle allocated to it. **Pending** means a bundle has a destination and awaits handover. **Delivered** means the handover was confirmed. A shelter can have extra supplies while another still needs help.
+
+In a fresh sample drive, Riverbend has 24 blankets delivered and 18 on the way against a request for 30. The 12 above its request are already included in those 18. Redirecting the full load to Cedar House reduces unassigned demand from 62 to 50. Pending stays at 46 until Dev confirms delivery. Then pending falls to 28 and delivered rises from 24 to 42.
+
 ## Operations dashboard
 
 The app follows one drive. CloudWatch combines events from all demo drives. A delivery counts once even if the van carries 18 blankets.
@@ -131,6 +139,7 @@ The app follows one drive. CloudWatch combines events from all demo drives. A de
 | --- | --- |
 | Expired holds reopened | A volunteer missed the collection window. The bundle became available again. |
 | Pickup reservations | A dash means no sample was reported. The separate two-volunteer race is excluded. |
+| DynamoDB session table capacity (updated template) | Read and write units consumed in each five-minute period across drives, including trials. Index usage is separate. |
 | HTTP API latency (p95) | About 95 out of 100 requests finished within the time shown for that interval. |
 | Lambda invocations, errors and throttles | Scheduled checks also run when nobody is browsing. The error and throttle graphs help investigate failed or delayed requests. |
 

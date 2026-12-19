@@ -83,6 +83,13 @@ test("reserved trial uses real conditional writes without changing drive totals"
   const before = await call("desk");
   assert.equal((await call("dev", { action: "race" })).statusCode, 403);
   const r = await call("desk", { action: "race" });
+  assert.deepEqual(Object.keys(JSON.parse(r.body)).sort(), ["results", "trial"]);
+  const { confirmedHolder } = await import("./api.mjs");
+  const item = {trial:{S:"a"}, state:{S:"Claimed"}, volunteer:{S:"Dev"}, reservation:"private"};
+  assert.equal(confirmedHolder(item,"a","Dev"),"Dev");
+  assert.equal(confirmedHolder(item,"b","Dev"),undefined);
+  assert.equal(confirmedHolder(item,"a","Mira"),undefined);
+  assert.equal(confirmedHolder(undefined,"a","Dev"),undefined);
   assert.deepEqual(
     JSON.parse(r.body)
       .results.map((x) => x.status)

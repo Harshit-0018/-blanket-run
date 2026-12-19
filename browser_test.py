@@ -116,7 +116,7 @@ with sync_playwright() as pw:
     c.get_by_role("button",name="Activity",exact=True).click()
     c.get_by_text("Drive activity").wait_for()
     c.get_by_role("button",name="Shelters").click()
-    c.get_by_text("108 blankets still needed",exact=True).wait_for()
+    c.get_by_text("108 blankets unassigned",exact=True).wait_for()
     c.get_by_role("button",name="Board",exact=True).click()
     c.get_by_label("Search bundles").fill("missing")
     c.get_by_text("No matching bundles").wait_for()
@@ -125,6 +125,7 @@ with sync_playwright() as pw:
     c.get_by_text("Run claim race").click()
     c.get_by_text("409 Conflict",exact=False).wait_for()
     c.get_by_text("200 OK",exact=False).wait_for()
+    c.get_by_text("Local simulation · No AWS usage reported.").wait_for()
     c.get_by_role("button",name="New bundle").click()
     c.locator('[name=qty]').fill("40")
     assert c.locator("dialog select").input_value()=="0"

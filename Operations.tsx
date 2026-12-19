@@ -226,7 +226,7 @@ function Campus({
             aria-pressed={focus === i + 4}
             onClick={() => onPick(i + 4)}
           >
-            {h} · {needs[i]} needed
+            {h} · {needs[i]} unassigned
           </button>
         ))}
       </div>
@@ -577,7 +577,7 @@ export default function Operations({
               <p className="insight">
                 Riverbend receives {rec.critical} of 38 under priority dispatch
                 versus {base.critical} in directory order. {rec.left} left in
-                reserve. {total(left)} still needed overall. {rec.trips.length} trips ·{" "}
+                reserve. {total(left)} unassigned overall. {rec.trips.length} trips ·{" "}
                 {pct(supply - rec.left, rec.trips.length * 20)}% carrying capacity used ·{" "}
                 {rec.km.toFixed(1)} estimated one-way km.
               </p>
@@ -691,7 +691,7 @@ export default function Operations({
             <Weather needs={needs} wait={wait} apply={U} />
             {homes.map((h, i) => (
               <label className="urgency" key={h}>
-                {h} · {need[i]} needed
+                {h} · {need[i]} unassigned
                 <select
                   value={priority[i]}
                   onChange={(e) =>
@@ -726,7 +726,7 @@ export default function Operations({
             {rec.trips[0] && (
               <p className="insight">
                 {rec.trips[0].name} first · {stages[rec.trips[0].priority]}{" "}
-                priority · {rec.trips[0].need} needed ·{" "}
+                priority · {rec.trips[0].need} unassigned ·{" "}
                 {data.rows[rec.trips[0].i].last
                   ? rec.trips[0].wait + " hours since delivery"
                   : "no delivery yet"}

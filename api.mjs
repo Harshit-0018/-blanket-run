@@ -407,9 +407,13 @@ async function transition(workspace, id, action, actor, time, pin, trial, routeI
       },
       ExpressionAttributeValues: values,
       ReturnValues: "ALL_NEW",
+      ...(trial && !localOnly ? {
+        ReturnConsumedCapacity: "TOTAL",
+        ReturnValuesOnConditionCheckFailure: "ALL_OLD",
+      } : {}),
     }),
   );
-  return result.Attributes;
+  return trial ? result.ConsumedCapacity?.CapacityUnits : result.Attributes;
 }
 // Race only against a reserved record. A nonce prevents two demos mixing winners.
 async function runRace({ workspace, expiresAt }) {
@@ -420,14 +424,16 @@ async function runRace({ workspace, expiresAt }) {
       Item: { workspace, expiresAt, id: trialId, state: "Ready", trial },
     }),
   );
+  let snapshot, writeUnits;
   const results = await Promise.all(
     people.slice(1).map(async (name) => {
       const start = performance.now();
       let status = 200;
       try {
-        await transition(workspace, trialId, "claim", name, Date.now(), null, trial);
+        writeUnits = await transition(workspace, trialId, "claim", name, Date.now(), null, trial);
       } catch (e) {
         if (e.name !== "ConditionalCheckFailedException") throw e;
+        snapshot = e.Item;
         status = 409;
       }
       return { name, status, ms: Math.ceil(performance.now() - start) };
@@ -435,7 +441,13 @@ async function runRace({ workspace, expiresAt }) {
   );
   if (results.filter((r) => r.status === 200).length !== 1)
     return error(409, "Another trial overlapped. Run again.");
-  return reply(200, { results, trial });
+  const winner = results.find(r => r.status === 200).name;
+  const evidence = localOnly ? {} : {
+    region: process.env.AWS_REGION,
+    writeUnits,
+    confirmedWinner: confirmedHolder(snapshot, trial, winner),
+  };
+  return reply(200, { results, trial, ...evidence });
 }
 // A single reference city for the fictional campus. No visitor location or
 // drive data is sent to the forecast provider.
@@ -753,4 +765,11 @@ async function serve(event) {
       "Could not complete the request. Refresh before retrying.",
     );
   }
+}
+
+// Accept both raw SDK and document values. Never forward the failure item.
+export function confirmedHolder(item, trial, winner) {
+  const value = key => item?.[key]?.S ?? item?.[key];
+  if (value("trial") === trial && value("state") === "Claimed" &&
+      value("volunteer") === winner && people.slice(1).includes(winner)) return winner;
 }

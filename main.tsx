@@ -135,6 +135,9 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
   const [trial, setTrial] = useState<{
     results: Result[];
     trial: string;
+    region?: string;
+    confirmedWinner?: string;
+    writeUnits?: number;
   } | null>(null);
   const consume = useRef<((n: number) => void) | null>(null);
   const [manual, setManual] = useState(false);
@@ -493,6 +496,8 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
   }
   const total = sum(items);
   const remaining = needs.reduce((a, b) => a + b, 0);
+  const requested = targets.reduce((a,b) => a+b, 0);
+  const aboveRequest = total + remaining - requested;
   const message = msg && (
     <div
       role="status"
@@ -521,8 +526,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
         Shelter requests
       </h2>
       <p>
-        {remaining ? remaining + " " + (remaining === 1 ? unit : resource) + " still needed"
-          : "No additional "+resource+" needed"}
+        {remaining} {remaining === 1 ? unit : resource} unassigned
       </p>
       {homes.map((h, i) => {
         const group = items.filter((b) => b.shelter === i),
@@ -532,7 +536,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
             <div className="row">
               <strong>{h}</strong>
               <small>
-                {sum(group)} / {targets[i]}
+                {targets[i]} requested
               </small>
             </div>
             <div className="track" aria-hidden="true">
@@ -554,9 +558,9 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
               />
             </div>
             <small>
-              {received} delivered · {needs[i]} needed
+              {received} delivered · {sum(group) - received} pending · {needs[i]} unassigned
               {sum(group) > targets[i]
-                ? " · " + (sum(group) - targets[i]) + " extra"
+                ? " · " + (sum(group) - targets[i]) + " above request"
                 : ""}
             </small>
             {admin && (
@@ -794,9 +798,8 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                     <h1>{page !== "Board" ? page : admin ? "Drive overview" : "Pickup board"}</h1>
                     <p>
                       {admin
-                        ? remaining === 0 ? done >= sum(items) ? "All shelter requests fulfilled." : "All requests covered. Deliveries are pending." : remaining +
-                          " " + (remaining === 1 ? unit : resource) +
-                          " still needed across the drive."
+                        ? `${requested} ${requested === 1 ? unit : resource} requested · ${remaining} unassigned · ${total - done} assigned, awaiting delivery` +
+                          (aboveRequest ? ` · ${aboveRequest} above shelter requests` : "")
                         : items.filter((b) => b.state === "Ready").length +
                           (items.filter((b) => b.state === "Ready").length === 1
                             ? " pickup available · "
@@ -903,6 +906,14 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                             conflict. Times include the database client round
                             trip. The first write changes Ready to Claimed, so
                             the second fails its condition.
+                          </small>
+                          <small>
+                            {trial.region ? <>
+                              DynamoDB · {trial.region}. {trial.confirmedWinner
+                                ? <>The rejected write confirmed {trial.confirmedWinner} already held this bundle.</>
+                                : "No holder snapshot available."}
+                              {trial.writeUnits != null && <> Winning update only · {trial.writeUnits} write capacity units.</>}
+                            </> : "Local simulation · No AWS usage reported."}
                           </small>
                         </>
                       )}
@@ -1363,7 +1374,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                     >
                       {homes.map((h, i) => (
                         <option value={i} key={h}>
-                          {h} · {needs[i]} needed
+                          {h} · {needs[i]} unassigned
                         </option>
                       ))}
                     </select>
@@ -1383,7 +1394,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                                 " is the closest fit without splitting the bundle."
                               : homes[suggested] +
                                 " has the largest unmet request."
-                          : "All requests are covered."}
+                          : "All requests have allocations."}
                   </small>
                   {excess && !retry && (
                     <label className="consent">
