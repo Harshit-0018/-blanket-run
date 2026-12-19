@@ -669,6 +669,11 @@ async function serve(event) {
         actor,
         socket: process.env.LIVE_URL || (localOnly ? "/live" : null),
         serverTime: now,
+        // Count persisted recoveries only. view() can also project expiry before a sweep.
+        operations: {
+          region: localOnly ? null : process.env.AWS_REGION,
+          reopened: items.filter(b => b.state === "Ready" && b.expired).length,
+        },
         targets: config.targets,
         revision: config.revision,
         items: items

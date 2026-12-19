@@ -6,7 +6,7 @@ Parameters:
     Type: String
     Default: ''
     NoEcho: true
-    Description: Optional operations email. Confirm the SNS subscription to receive missed pickup alarms.
+    Description: Optional operations email. Confirm the SNS subscription to receive missed pickup and infrastructure alerts.
 Conditions:
   HasRecipient: !Not [!Equals [!Ref EscalationEmail, '']]
 Resources:
@@ -105,6 +105,7 @@ Resources:
       CodeUri: .stage/
       Runtime: nodejs24.x
       Handler: api.handler
+      Tracing: Active
       Timeout: 8
       MemorySize: 256
       Environment:
@@ -113,6 +114,9 @@ Resources:
           SESSION_TABLE: !Ref Sessions
       Policies:
         - Statement:
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt RecoveryQueue.Arn
             - Effect: Allow
               Action: execute-api:ManageConnections
               Resource: !Sub 'arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Live}/live/POST/@connections/*'
@@ -127,6 +131,11 @@ Resources:
           Type: Schedule
           Properties:
             Schedule: rate(5 minutes)
+            DeadLetterConfig:
+              Arn: !GetAtt RecoveryQueue.Arn
+            RetryPolicy:
+              MaximumEventAgeInSeconds: 300
+              MaximumRetryAttempts: 2
             Input: '{"task":"check-holds"}'
         Home:
           Type: HttpApi
@@ -140,6 +149,36 @@ Resources:
             ApiId: !Ref Gateway
             Path: /{proxy+}
             Method: ANY
+  # EventBridge delivery failures and Lambda execution failures have separate paths.
+  RecoveryQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      SqsManagedSseEnabled: true
+      MessageRetentionPeriod: 345600
+  RecoveryQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref RecoveryQueue]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: events.amazonaws.com}
+            Action: sqs:SendMessage
+            Resource: !GetAtt RecoveryQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: !GetAtt DriveCheckHolds.Arn
+  AsyncFailureCapture:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref Drive
+      Qualifier: '$LATEST'
+      MaximumEventAgeInSeconds: 300
+      MaximumRetryAttempts: 2
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt RecoveryQueue.Arn
   DriveLogs:
     Type: AWS::Logs::LogGroup
     Properties:
@@ -162,13 +201,58 @@ Resources:
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref MissedPickupTopic]
+  RecoveryBacklogAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Scheduled check failed. Inspect the recovery queue and verify the next sweep.
+      Namespace: AWS/SQS
+      MetricName: 'ApproximateNumberOfMessagesVisible'
+      Dimensions:
+        - {Name: QueueName, Value: !GetAtt RecoveryQueue.QueueName}
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref MissedPickupTopic]
+  DriveErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Lambda reported an execution error. Inspect Drive logs and traces.
+      Namespace: AWS/Lambda
+      MetricName: 'Errors'
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref Drive}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref MissedPickupTopic]
+  ApiFaultAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: HTTP API returned a server error. Check the API and Lambda logs.
+      Namespace: AWS/ApiGateway
+      MetricName: '5xx'
+      Dimensions:
+        - {Name: ApiId, Value: !Ref Gateway}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref MissedPickupTopic]
   OperationsDashboard:
     Type: AWS::CloudWatch::Dashboard
     Properties:
       DashboardName: !Sub '${AWS::StackName}-operations'
       DashboardBody: !Sub |
         {"start":"-PT24H","periodOverride":"inherit","widgets":[
-          {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {"markdown": "### Blanket Run  ·  Mumbai dispatch\nSelected range across all demo drives · Counts are bundle events, not item quantities. Test races excluded. A dash means no reported sample."}},
+          {"type": "text", "x": 0, "y": 0, "width": 24, "height": 2, "properties": {"markdown": "### Blanket Run  ·  Mumbai dispatch\nSelected range across all demo drives · Dispatch counts are bundle events. Test races affect infrastructure metrics only. A dash means no reported sample."}},
           {"type": "metric", "x": 0, "y": 2, "width": 6, "height": 4, "properties": {"title": "Completed handovers", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "singleValue", "metrics": [["BlanketRun", "Deliveries", "DriveFunction", "${Drive}", {"label": "Delivered", "color": "#129b79"}]], "setPeriodToTimeRange": true}},
           {"type": "metric", "x": 6, "y": 2, "width": 6, "height": 4, "properties": {"title": "Trips redirected", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "singleValue", "metrics": [["BlanketRun", "Reroutes", "DriveFunction", "${Drive}", {"label": "Rerouted", "color": "#9767ce"}]], "setPeriodToTimeRange": true}},
           {"type": "metric", "x": 12, "y": 2, "width": 6, "height": 4, "properties": {"title": "Expired holds reopened", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "singleValue", "metrics": [["BlanketRun", "MissedPickups", "DriveFunction", "${Drive}", {"label": "Reopened", "color": "#d97706"}]], "setPeriodToTimeRange": true}},
@@ -177,9 +261,13 @@ Resources:
           {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {"title": "HTTP API latency · p95 (ms)", "region": "${AWS::Region}", "stat": "p95", "period": 300, "view": "timeSeries", "metrics": [["AWS/ApiGateway", "Latency", "ApiId", "${Gateway}"]], "yAxis": {"left": {"min": 0}}}},
           {"type": "metric", "x": 0, "y": 12, "width": 12, "height": 5, "properties": {"title": "Lambda invocations · includes scheduled checks", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries", "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${Drive}"]], "yAxis": {"left": {"min": 0}}}},
           {"type": "metric", "x": 12, "y": 12, "width": 12, "height": 5, "properties": {"title": "Lambda errors and throttles", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries", "metrics": [["AWS/Lambda", "Errors", "FunctionName", "${Drive}"], [".", "Throttles", ".", "."]], "yAxis": {"left": {"min": 0}}}},
-          {"type":"metric","x":0,"y":17,"width":24,"height":5,"properties":{"title":"DynamoDB · session table capacity consumed per 5 minutes (excludes indexes)","region":"${AWS::Region}","stat":"Sum","period":300,"view":"timeSeries","metrics":[["AWS/DynamoDB","ConsumedReadCapacityUnits","TableName","${Sessions}"],[".","ConsumedWriteCapacityUnits",".","."]],"yAxis":{"left":{"min":0}}}}
+          {"type":"metric","x":0,"y":17,"width":24,"height":5,"properties":{"title":"DynamoDB · session table capacity consumed per 5 minutes (excludes indexes)","region":"${AWS::Region}","stat":"Sum","period":300,"view":"timeSeries","metrics":[["AWS/DynamoDB","ConsumedReadCapacityUnits","TableName","${Sessions}"],[".","ConsumedWriteCapacityUnits",".","."]],"yAxis":{"left":{"min":0}}}},
+          {"type":"metric","x":0,"y":22,"width":12,"height":5,"properties":{"title":"Failed checks waiting for review · visible messages","region":"${AWS::Region}","stat":"Maximum","period":300,"view":"timeSeries","metrics":[["AWS/SQS","ApproximateNumberOfMessagesVisible","QueueName","${RecoveryQueue.QueueName}"]],"yAxis":{"left":{"min":0}}}},
+          {"type":"metric","x":12,"y":22,"width":12,"height":5,"properties":{"title":"HTTP server errors and failed event deliveries","region":"${AWS::Region}","stat":"Sum","period":300,"view":"timeSeries","metrics":[["AWS/ApiGateway","5xx","ApiId","${Gateway}"],["AWS/Events","FailedInvocations","RuleName","${DriveCheckHolds}"],["AWS/Lambda","DestinationDeliveryFailures","FunctionName","${Drive}"]],"yAxis":{"left":{"min":0}}}}
         ]}
 Outputs:
+  RecoveryQueueName:
+    Value: !GetAtt RecoveryQueue.QueueName
   MissedPickupTopicArn:
     Value: !Ref MissedPickupTopic
   DashboardName:

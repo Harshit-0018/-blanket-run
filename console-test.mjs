@@ -67,3 +67,17 @@ test("embedded handler: claim race, ownership, delivery and readback", async () 
     "Delivered",
   );
 });
+
+test("console package captures both failure paths and monitors the same queue", () => {
+  const infra = yaml.slice(yaml.indexOf("\n      Runtime:"));
+  assert.match(infra, /Tracing: Active/);
+  assert.match(infra, /DeadLetterConfig:\s+Arn: !GetAtt RecoveryQueue.Arn/);
+  assert.match(infra, /OnFailure:\s+Destination: !GetAtt RecoveryQueue.Arn/);
+  assert.match(infra, /aws:SourceArn: !GetAtt DriveCheckHolds.Arn/);
+  assert.match(infra, /SqsManagedSseEnabled: true/);
+  assert.equal(infra.match(/AlarmActions: \[!Ref MissedPickupTopic\]/g)?.length, 4);
+  const widgets = JSON.parse(infra.split("DashboardBody: !Sub |")[1].split("\nOutputs:")[0]).widgets;
+  const metrics = widgets.flatMap(w => w.properties.metrics ?? []);
+  assert(metrics.some(m => m[1] === "ApproximateNumberOfMessagesVisible" && m[3] === "${RecoveryQueue.QueueName}"));
+  assert(metrics.some(m => m[1] === "5xx" && m[3] === "${Gateway}"));
+});

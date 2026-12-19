@@ -129,13 +129,16 @@ test("scheduled expiry is idempotent and skips collections and newer claims",asy
   await send(workspace,"dev",{action:"claim",id:ready.id});
   const sweep=()=>handler({task:"check-holds"});
   clock.mock.mockImplementation(()=>start+900000);
+  assert.deepEqual((await board(workspace)).operations, {region:null,reopened:0});
   await sweep();
+  assert.equal((await board(workspace)).operations.reopened,1);
   let [again,trip]=(await board(workspace)).items;
   assert.equal(again.state,"Ready");
   assert.equal(again.previous,"Dev");
   assert.equal(trip.state,"In transit");
   await send(workspace,"dev",{action:"claim",id:ready.id});
   await sweep();
+  assert.equal((await board(workspace)).operations.reopened,0);
   const latest=(await board(workspace)).items[0];
   assert.equal(latest.state,"Claimed");
   assert(!latest.expired && !latest.previous);

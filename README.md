@@ -19,11 +19,29 @@ Blanket Run helps campus volunteers collect winter supplies, prevent double pick
 
 **Try it in the browser** — Choose **Sample drive → Coordinator → Can two volunteers claim one bundle? → Run claim race**. One claim succeeds and one is rejected. In the updated AWS build, the result names the holder only when DynamoDB returns a matching record for that trial. It also shows the region and write capacity consumed by the winning update. The local simulation reports no AWS usage.
 
+**Inspect a live board read** — Open **Coordinator → Board → AWS Operations** in the updated build. The panel shows the browser round trip, sync time and saved reopenings still available in this drive. Switch supplies to see the other inventory. The panel uses the same board response, so opening it makes no monitoring requests. Use **Open the isolated claim test** to compare the two writes.
+
 ## Architecture
 
 **Deployed in AWS Mumbai** (`ap-south-1`) with AWS SAM and CloudFormation. API Gateway sends both page and API requests to Lambda. DynamoDB stores the bundles and enforces pickup ownership.
 
 ![API Gateway routes requests to Lambda, which serves React, writes to DynamoDB under an IAM role and logs to CloudWatch](docs/images/architecture.svg)
+
+### When a pickup is missed
+
+```mermaid
+flowchart TD
+  A[EventBridge every five minutes] --> B[Lambda checks expired holds]
+  B --> C[DynamoDB reopens matching holds]
+  A -. Delivery retries exhausted .-> Q[SQS review queue]
+  B -. Execution retries exhausted .-> Q
+  B --> X[X-Ray sampled traces]
+  Q --> M[CloudWatch alarms]
+  C -->|Missed pickup metric via Lambda| M
+  M --> S[SNS confirmed email]
+```
+
+The next check revisits overdue holds. The queue preserves failures for inspection for four days. It has no automatic replay worker. X-Ray and CloudWatch stay private. The browser shows drive data, not account-wide alarm or tracing status. [Deployment and verification](docs/deploy.md)
 
 [React board](main.tsx) · [Request handler](api.mjs) · [SAM template](template.yaml) · [Console packaging](console-build.mjs) · [Deployment guide](docs/deploy.md)
 
@@ -297,7 +315,7 @@ A second desk can change demand while the first is reviewing it. The API checks 
 
 ## Test evidence
 
-[Live AWS results](#verified-aws-walkthrough) · **35 automated checks passed locally**. The [GitHub Chromium run](https://github.com/Harshit-0018/-blanket-run/actions/runs/50222987304) passed the desktop and mobile walkthroughs.
+[Live AWS results](#verified-aws-walkthrough) · **36 automated checks passed locally**. The [GitHub Chromium run](https://github.com/Harshit-0018/-blanket-run/actions/runs/50222987304) passed the desktop and mobile walkthroughs.
 
 | Local check | Result | Reproduce |
 | --- | --- | --- |

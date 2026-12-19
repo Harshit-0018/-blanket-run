@@ -175,13 +175,17 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
     const timer = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [items.some((b) => b.expires), page]);
+  type Diagnostics = {region: string | null; reopened: number; elapsed?: number};
+  const [diagnostics, setDiagnostics] = useState<Diagnostics>();
   function accept(snapshot: {
+    operations?: Diagnostics;
     items: Bundle[];
     socket?: string;
     serverTime: number;
     targets: number[];
     revision: number;
   }) {
+    setDiagnostics(snapshot.operations);
     setSocket(snapshot.socket ?? "");
     I(snapshot.items);
     setTargets(snapshot.targets ?? defaults);
@@ -216,6 +220,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
       M("");
     }
     async function api(body?: object) {
+      const start = performance.now();
       const res = await fetch("/api", {
         method: body ? "POST" : "GET",
         headers: {
@@ -231,6 +236,7 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
         throw Error("This drive ended.");
       }
       const json = await res.json();
+      if (!body && json.operations) json.operations.elapsed = Math.ceil(performance.now() - start);
       if (res.status === 409) {
         pending.current = null;
         setRetry(false);
@@ -852,9 +858,42 @@ function DriveBoard({resource,change}:{resource:string;change:(name:string)=>voi
                     <RefreshCw />
                   </button>
                 </div>
+                {admin && page === "Board" && (
+                  <details className="awsPanel">
+                    <summary><span>AWS Operations</span><small>{diagnostics?.region ?? (diagnostics ? "Local simulation" : "Unavailable")}</small><ChevronDown /></summary>
+                    <div className="awsBody">
+                      <p>{offline ? "Last saved snapshot" : "Latest successful board read"} · {title} · This drive only</p>
+                      <dl>
+                        <div><dt>Browser round trip</dt><dd>{diagnostics?.elapsed == null ? "Unavailable" : diagnostics.elapsed + " ms"}</dd></div>
+                        <div><dt>Last sync · IST</dt><dd>{time ? new Date(time).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"}) : "Unavailable"}</dd></div>
+                        <div><dt>Reopened and still available</dt><dd>{diagnostics?.reopened ?? "Unavailable"}</dd></div>
+                      </dl>
+                      <p>Timing includes the network. Reopened pickups count here once the scheduled check saves them. Claiming one removes it from this count.</p>
+                      <h3>How a pickup moves through AWS</h3>
+                      <ol aria-label="Claim request path">
+                        <li><b>API Gateway</b>Receives the claim</li>
+                        <li><b>Lambda</b>Checks the request</li>
+                        <li><b>DynamoDB</b>Accepts one owner</li>
+                      </ol>
+                      <p><b>Recovery.</b> EventBridge runs a check every five minutes for 15-minute holds. After retries, SQS keeps failed events for review. The next check looks for overdue holds again.</p>
+                      <p><b>Monitoring.</b> X-Ray samples Lambda requests. CloudWatch watches errors, missed pickups and queue backlog. SNS can email a confirmed subscriber.</p>
+                      {trial && <p><b>Latest claim test.</b> {trial.results.map(r => r.name + " · " + r.status).join(" / ")}
+                        {trial.confirmedWinner && <> · DynamoDB confirmed {trial.confirmedWinner}</>}
+                        {trial.writeUnits != null && <> · Winning update consumed {trial.writeUnits} write capacity units</>}</p>}
+                      <button className="link" onClick={()=>{
+                        const race=document.getElementById("claimRace") as HTMLDetailsElement | null;
+                        if (race) {
+                          race.open=true;
+                          race.querySelector("button")?.focus();
+                          race.scrollIntoView({block:"center"});
+                        }
+                      }}>Open the isolated claim test <ArrowRight /></button>
+                    </div>
+                  </details>
+                )}
                 {!open && message}
                 {admin && page === "Board" && (
-                  <details className="race">
+                  <details className="race" id="claimRace">
                     <summary>
                       <span>Live test</span> Can two volunteers claim one
                       bundle? <ChevronDown />
