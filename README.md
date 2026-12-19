@@ -2,7 +2,9 @@
 
 [![Verify Blanket Run](https://github.com/Harshit-0018/-blanket-run/actions/workflows/verify.yml/badge.svg)](https://github.com/Harshit-0018/-blanket-run/actions/workflows/verify.yml)
 
-**One pickup, one volunteer, one confirmed handoff.** A campus winter drive built by [Harshit Singh](https://github.com/Harshit-0018) for Winter Hacks 2026.
+**One pickup, one volunteer, one confirmed handoff.** Campus winter drive coordination for Winter Hacks 2026.
+
+**Solo developer** · [Harshit Singh](https://github.com/Harshit-0018) · NIT Calicut
 
 Blanket Run helps campus volunteers collect winter supplies, prevent double pickups and redirect donations when a shelter fills up.
 
@@ -384,6 +386,6 @@ The prototype uses shared demo identities. A trusted coordinator distributes the
 
 ## Credits
 
-Solo entry based on the [WeMakeDevs Winter Hacks](https://www.wemakedevs.org/aws/winter) Blanket Run brief. ChatGPT with Codex assisted with planning, implementation, testing, documentation and deployment packaging.
+Solo entry based on the [WeMakeDevs Winter Hacks](https://www.wemakedevs.org/aws/winter) Blanket Run brief. See the [submission write-up](DEMO.md) for AI coding tools used.
 
 React, Vite and Dynalite (MIT) · Lucide icons (ISC and MIT) · TypeScript, AWS SDK for JavaScript and Playwright (Apache 2.0). See [dependency versions](package-lock.json) and upstream license notices.
